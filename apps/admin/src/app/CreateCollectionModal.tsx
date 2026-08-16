@@ -19,6 +19,7 @@ export default function CreateCollectionModal({ createAction }: { createAction: 
               <label>Slug<input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" /></label>
               <label>Description<textarea name="description" rows={3} maxLength={10000} /></label>
               <label>Visibility<select name="visibility" value={visibility} onChange={(event) => setVisibility(event.target.value)}><option value="PRIVATE">Private</option><option value="UNLISTED">Unlisted</option><option value="PUBLIC">Public</option></select></label>
+              {visibility === "PUBLIC" && <label className="checkboxLabel"><input name="homepage" type="checkbox" />Use as homepage collection</label>}
               {visibility === "PRIVATE" && <label>Access PIN<input name="accessPin" type="password" minLength={4} maxLength={128} required /></label>}
               <button type="submit">Create collection</button>
             </form>

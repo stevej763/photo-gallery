@@ -6,6 +6,7 @@ export type Collection = {
   visibility: "PUBLIC" | "UNLISTED" | "PRIVATE";
   passwordProtected: boolean;
   photoCount: number;
+  homepage: boolean;
   createdAt: string;
 };
 
@@ -65,7 +66,7 @@ export async function updatePhoto(id: string, input: { collectionId: string; tit
   if (!response.ok) throw new Error("Unable to update photo metadata.");
 }
 
-export async function createCollection(input: { slug: string; title: string; description?: string; visibility: string; accessPin?: string }) {
+export async function createCollection(input: { slug: string; title: string; description?: string; visibility: string; accessPin?: string; homepage?: boolean }) {
   const response = await fetch(apiUrl("/api/v1/admin/collections"), {
     method: "POST",
     headers: { ...adminHeaders(), "Content-Type": "application/json" },
@@ -74,7 +75,7 @@ export async function createCollection(input: { slug: string; title: string; des
   if (!response.ok) throw new Error("Unable to create collection. Check the slug and PIN.");
 }
 
-export async function updateCollection(id: string, input: { slug: string; title: string; description?: string; visibility: string; accessPin?: string }) {
+export async function updateCollection(id: string, input: { slug: string; title: string; description?: string; visibility: string; accessPin?: string; homepage?: boolean }) {
   const response = await fetch(apiUrl(`/api/v1/admin/collections/${id}`), {
     method: "PUT",
     headers: { ...adminHeaders(), "Content-Type": "application/json" },

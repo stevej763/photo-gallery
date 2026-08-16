@@ -27,6 +27,7 @@ export default function EditCollectionModal({ collection, updateAction }: EditCo
               <label>Description<textarea name="description" defaultValue={collection.description ?? ""} rows={3} maxLength={10000} /></label>
               <label>Visibility<select name="visibility" value={visibility} onChange={(event) => setVisibility(event.target.value as Collection["visibility"])}><option value="PRIVATE">Private</option><option value="UNLISTED">Unlisted</option><option value="PUBLIC">Public</option></select></label>
               {visibility === "PRIVATE" && <label>New access PIN<input name="accessPin" type="password" minLength={4} maxLength={128} placeholder={collection.passwordProtected ? "Leave blank to keep current PIN" : "Enter a PIN"} /></label>}
+              {visibility === "PUBLIC" && <label className="checkboxLabel"><input name="homepage" type="checkbox" defaultChecked={collection.homepage} disabled={collection.homepage} />{collection.homepage ? "Homepage collection" : "Set as homepage collection"}</label>}
               <button type="submit">Save changes</button>
             </form>
           </section>

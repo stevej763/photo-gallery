@@ -29,7 +29,8 @@ public class CollectionService {
     public List<CollectionResponse> list() {
         return jdbcClient.sql("""
                   SELECT c.id, c.slug, c.title, c.description, c.visibility, c.access_pin_hash,
-                      (SELECT COUNT(*) FROM photos p WHERE p.collection_id = c.id) AS photo_count,
+                       (SELECT COUNT(*) FROM photos p WHERE p.collection_id = c.id) AS photo_count,
+                       c.is_homepage,
                       c.published_at, c.created_at, c.updated_at
                   FROM collections c ORDER BY c.created_at DESC
                 """).query(this::mapCollection).list();
@@ -43,6 +44,7 @@ public class CollectionService {
         return jdbcClient.sql("""
                   SELECT c.id, c.slug, c.title, c.description, c.visibility, c.access_pin_hash,
                       (SELECT COUNT(*) FROM photos p WHERE p.collection_id = c.id) AS photo_count,
+                      c.is_homepage,
                       c.published_at, c.created_at, c.updated_at
                   FROM collections c WHERE c.slug = :slug
                 """).param("slug", slug).query(this::mapCollection).optional()
@@ -66,6 +68,27 @@ public class CollectionService {
         }
         return collection.id();
     }
+
+        public List<CollectionResponse> listPublic() {
+         return jdbcClient.sql("""
+              SELECT c.id, c.slug, c.title, c.description, c.visibility, c.access_pin_hash,
+                  (SELECT COUNT(*) FROM photos p WHERE p.collection_id = c.id) AS photo_count,
+                  c.is_homepage, c.published_at, c.created_at, c.updated_at
+              FROM collections c
+              WHERE c.visibility = CAST('PUBLIC' AS collection_visibility)
+              ORDER BY c.published_at DESC NULLS LAST, c.created_at DESC
+              """).query(this::mapCollection).list();
+        }
+
+        public CollectionResponse getHomepage() {
+         return jdbcClient.sql("""
+              SELECT c.id, c.slug, c.title, c.description, c.visibility, c.access_pin_hash,
+                  (SELECT COUNT(*) FROM photos p WHERE p.collection_id = c.id) AS photo_count,
+                  c.is_homepage, c.published_at, c.created_at, c.updated_at
+              FROM collections c
+              WHERE c.is_homepage = TRUE AND c.visibility = CAST('PUBLIC' AS collection_visibility)
+              """).query(this::mapCollection).optional().orElse(null);
+        }
 
     @Transactional
     public CollectionAccessResponse verifyAccessPin(String slug, String pin) {
@@ -92,9 +115,10 @@ public class CollectionService {
         validatePrivateCollection(request, null);
         UUID id = UUID.randomUUID();
         String pinHash = pinHash(request.accessPin());
+        clearHomepageIfRequested(request.homepage() && request.visibility() == CollectionVisibility.PUBLIC);
         jdbcClient.sql("""
-                INSERT INTO collections (id, slug, title, description, visibility, access_pin_hash, published_at)
-                VALUES (:id, :slug, :title, :description, CAST(:visibility AS collection_visibility), :accessPinHash, :publishedAt)
+                INSERT INTO collections (id, slug, title, description, visibility, access_pin_hash, is_homepage, published_at)
+                VALUES (:id, :slug, :title, :description, CAST(:visibility AS collection_visibility), :accessPinHash, :homepage, :publishedAt)
                 """)
                 .param("id", id)
                 .param("slug", request.slug())
@@ -102,6 +126,7 @@ public class CollectionService {
                 .param("description", request.description())
                 .param("visibility", request.visibility().name())
                 .param("accessPinHash", pinHash)
+                .param("homepage", request.homepage() && request.visibility() == CollectionVisibility.PUBLIC)
                 .param("publishedAt", request.visibility() == CollectionVisibility.PRIVATE ? null : OffsetDateTime.now())
                 .update();
         return get(id);
@@ -111,11 +136,17 @@ public class CollectionService {
     public CollectionResponse update(UUID id, CollectionRequest request) {
         CollectionResponse existing = get(id);
         validatePrivateCollection(request, existing);
+        if (existing.homepage() && request.visibility() != CollectionVisibility.PUBLIC) {
+            throw new IllegalArgumentException("The homepage collection must remain public. Set another public collection as homepage first.");
+        }
         String pinHash = request.accessPin() == null ? null : pinHash(request.accessPin());
+        boolean homepage = existing.homepage() || (request.homepage() && request.visibility() == CollectionVisibility.PUBLIC);
+        clearHomepageIfRequested(homepage && !existing.homepage());
         int updated = jdbcClient.sql("""
                 UPDATE collections
                 SET slug = :slug, title = :title, description = :description,
                     visibility = CAST(:visibility AS collection_visibility),
+                    is_homepage = :homepage,
                     access_pin_hash = CASE WHEN :visibility = 'PRIVATE' THEN COALESCE(:accessPinHash, access_pin_hash) ELSE NULL END,
                     published_at = CASE WHEN :visibility = 'PRIVATE' THEN NULL ELSE COALESCE(published_at, CURRENT_TIMESTAMP) END,
                     updated_at = CURRENT_TIMESTAMP
@@ -127,11 +158,18 @@ public class CollectionService {
                 .param("description", request.description())
                 .param("visibility", request.visibility().name())
                 .param("accessPinHash", pinHash)
+                .param("homepage", homepage)
                 .update();
         if (updated == 0) {
             throw new CollectionNotFoundException(id);
         }
         return get(id);
+    }
+
+    private void clearHomepageIfRequested(boolean homepageRequested) {
+        if (homepageRequested) {
+            jdbcClient.sql("UPDATE collections SET is_homepage = FALSE WHERE is_homepage = TRUE").update();
+        }
     }
 
     @Transactional
@@ -146,6 +184,7 @@ public class CollectionService {
         return jdbcClient.sql("""
                   SELECT c.id, c.slug, c.title, c.description, c.visibility, c.access_pin_hash,
                       (SELECT COUNT(*) FROM photos p WHERE p.collection_id = c.id) AS photo_count,
+                      c.is_homepage,
                       c.published_at, c.created_at, c.updated_at
                   FROM collections c WHERE c.id = :id
                 """).param("id", id).query(this::mapCollection).optional()
@@ -161,6 +200,7 @@ public class CollectionService {
                 CollectionVisibility.valueOf(resultSet.getString("visibility")),
                 resultSet.getString("access_pin_hash") != null,
                 resultSet.getInt("photo_count"),
+                resultSet.getBoolean("is_homepage"),
                 resultSet.getObject("published_at", OffsetDateTime.class),
                 resultSet.getObject("created_at", OffsetDateTime.class),
                 resultSet.getObject("updated_at", OffsetDateTime.class));

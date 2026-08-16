@@ -11,6 +11,7 @@ public record CollectionResponse(
         CollectionVisibility visibility,
         boolean passwordProtected,
         int photoCount,
+        boolean homepage,
         OffsetDateTime publishedAt,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt) {

@@ -91,7 +91,7 @@ export async function AdminWorkspace({
                     </a>
                   </div>
                   <div className="summaryMeta">
-                    <span>{collection.visibility.toLowerCase()}{collection.passwordProtected ? " / PIN" : ""}</span>
+                    <span>{collection.visibility.toLowerCase()}{collection.passwordProtected ? " / PIN" : ""}{collection.homepage ? " / homepage" : ""}</span>
                     <strong>{collection.photoCount} {collection.photoCount === 1 ? "photo" : "photos"}</strong>
                     <EditCollectionModal collection={collection} updateAction={updateCollectionAction.bind(null, collection.id, collection.slug)} />
                   </div>

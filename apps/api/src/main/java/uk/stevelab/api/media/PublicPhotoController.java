@@ -36,6 +36,13 @@ public class PublicPhotoController {
                 .cacheControl(CacheControl.noStore()).body(photo.bytes());
     }
 
+    @GetMapping("/{photoId}/thumbnail")
+    ResponseEntity<byte[]> thumbnail(@PathVariable String slug, @PathVariable UUID photoId, HttpServletRequest request) {
+        PhotoReadService.PhotoContent photo = photoReadService.getThumbnail(slug, photoId, accessToken(slug, request));
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(photo.contentType()))
+                .cacheControl(CacheControl.noStore()).body(photo.bytes());
+    }
+
     private String accessToken(String slug, HttpServletRequest request) {
         if (request.getCookies() == null) return null;
         return Arrays.stream(request.getCookies()).filter(cookie -> cookie.getName().equals("frame-collection-" + slug))

@@ -46,6 +46,19 @@ public class PhotoReadService {
                 .orElseThrow(() -> new IllegalArgumentException("Photo not found in this collection."));
     }
 
+    public PhotoContent getThumbnail(String slug, UUID photoId, String accessToken) {
+        UUID collectionId = collectionService.requireAccessibleCollectionId(slug, accessToken);
+        return jdbcClient.sql("""
+                SELECT variants.object_key, variants.content_type
+                FROM photos
+                JOIN photo_variants variants ON variants.photo_id = photos.id AND variants.variant = CAST('THUMBNAIL' AS photo_variant_kind)
+                WHERE photos.id = :photoId AND photos.collection_id = :collectionId
+                """).param("photoId", photoId).param("collectionId", collectionId).query((resultSet, rowNumber) -> new StoredVariant(
+                resultSet.getString("object_key"), resultSet.getString("content_type"))).optional()
+                .map(variant -> new PhotoContent(variant.contentType(), mediaStorageService.get(variant.objectKey())))
+                .orElseThrow(() -> new IllegalArgumentException("Photo not found in this collection."));
+    }
+
     private CollectionPhotoResponse mapPhoto(ResultSet resultSet, int rowNumber) throws SQLException {
         return new CollectionPhotoResponse(resultSet.getObject("id", UUID.class), resultSet.getInt("width"), resultSet.getInt("height"));
     }

@@ -27,10 +27,31 @@ footer a { color: var(--sun); }
 .collectionIntro h1 { font-size: clamp(3.5rem, 9vw, 8rem); }
 .collectionDescription { max-width: 36rem; margin: 2rem 0 0; font-size: 1.2rem; line-height: 1.5; }
 .collectionNote { margin-top: 2rem; font-family: "Courier New", monospace; font-size: .8rem; }
+.homepagePhoto { grid-column: span 6; width: 100%; height: auto; max-height: 42rem; object-fit: cover; background: #dad5c8; }
+.recentCollections { padding: 6rem 3vw; }
+.sectionHeading { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #c8c2b5; }
+.sectionHeading a { color: var(--sun); font: .7rem "Courier New", monospace; text-transform: uppercase; }
+.recentCollectionGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; padding-top: 1rem; }
+.recentCollectionCard { display: grid; grid-template-columns: 42% 1fr; gap: 1rem; border-top: 1px solid #c8c2b5; padding-top: 1rem; }
+.recentCollectionCard img, .recentCollectionPlaceholder { width: 100%; aspect-ratio: 1; object-fit: cover; background: linear-gradient(140deg, #a5aa87, #344b3d 55%, #e3be86); }
+.recentCollectionCard:nth-child(2) img, .recentCollectionCard:nth-child(2) .recentCollectionPlaceholder { background: linear-gradient(155deg, #1d3036, #556874 52%, #ed784f); }
+.recentCollectionCard h2 { margin: .2rem 0 .7rem; font-size: 1.35rem; }
+.recentCollectionCard span { color: #8b887f; font: .7rem "Courier New", monospace; text-transform: uppercase; }
+.browsePage { min-height: 100vh; }
+.browseIntro { padding: 12vh 3vw 8vh; }
+.browseIntro h1 { font-size: clamp(3rem, 8vw, 7rem); }
+.collectionBrowseGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; padding: 0 3vw 6rem; }
+.collectionBrowseCard { display: grid; grid-template-columns: 40% 1fr; min-height: 14rem; border-top: 1px solid #c8c2b5; padding-top: 1rem; }
+.collectionBrowseImage { min-height: 12rem; background: linear-gradient(140deg, #a5aa87, #344b3d 55%, #e3be86); }
+.collectionBrowseCard:nth-child(3n) .collectionBrowseImage { background: linear-gradient(155deg, #1d3036, #556874 52%, #ed784f); }
+.collectionBrowseCard > div:last-child { padding: 0 1rem; }
+.collectionBrowseCard h2 { margin: .3rem 0; font-size: 1.7rem; }
+.collectionBrowseCard p:not(.collectionSlug) { color: #6c6b63; line-height: 1.45; }
+.collectionBrowseCard span { color: #8b887f; font: .7rem "Courier New", monospace; text-transform: uppercase; }
 .pinGate { display: grid; gap: 1rem; width: min(100%, 22rem); margin-top: 2rem; font-family: "Courier New", monospace; font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; }
 .pinGate label { display: grid; gap: .5rem; }
 .pinGate input { border: 1px solid var(--ink); background: transparent; padding: .75rem; font: inherit; }
 .pinGate button { width: fit-content; border: 0; background: var(--sun); color: white; padding: .8rem 1rem; font: inherit; cursor: pointer; }
 .pinError { margin: 0; color: #b5280f; text-transform: none; }
 .photoGrid { display: grid; grid-template-columns: repeat(12, 1fr); gap: .65rem; margin-top: 3rem; } .photoGrid img { grid-column: span 6; width: 100%; height: auto; min-height: 18rem; object-fit: cover; background: #dad5c8; } .photoGrid img:nth-child(3n) { grid-column: span 12; } @media (max-width: 700px) { .collectionIntro { padding: 1.25rem; } .photoGrid { grid-template-columns: repeat(2, 1fr); gap: .4rem; } .photoGrid img, .photoGrid img:nth-child(3n) { grid-column: span 2; min-height: 14rem; } }
-@media (max-width: 700px) { .siteHeader { padding: 1.25rem 1.25rem; } .intro, .gallery, footer { padding-left: 1.25rem; padding-right: 1.25rem; } .intro { min-height: 48vh; } .gallery { grid-template-columns: repeat(2, 1fr); gap: .4rem; } .photo, .photo:nth-child(2), .photoWide { grid-column: span 2; min-height: 21rem; } .photoTall { min-height: 30rem; } }
+@media (max-width: 700px) { .siteHeader { padding: 1.25rem 1.25rem; } .intro, .gallery, footer { padding-left: 1.25rem; padding-right: 1.25rem; } .intro { min-height: 48vh; } .gallery { grid-template-columns: repeat(2, 1fr); gap: .4rem; } .photo, .photo:nth-child(2), .photoWide, .homepagePhoto { grid-column: span 2; min-height: 21rem; } .photoTall { min-height: 30rem; } .recentCollections { padding: 4rem 1.25rem; } .recentCollectionGrid { grid-template-columns: 1fr; } .collectionBrowseGrid { grid-template-columns: 1fr; padding-left: 1.25rem; padding-right: 1.25rem; } .browseIntro { padding-left: 1.25rem; padding-right: 1.25rem; } .collectionBrowseCard { grid-template-columns: 35% 1fr; } }

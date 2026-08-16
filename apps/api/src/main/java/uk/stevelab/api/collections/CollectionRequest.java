@@ -10,5 +10,6 @@ public record CollectionRequest(
         @NotBlank @Size(max = 255) String title,
         @Size(max = 10_000) String description,
         @NotNull CollectionVisibility visibility,
+        boolean homepage,
         @Size(min = 4, max = 128) String accessPin) {
 }

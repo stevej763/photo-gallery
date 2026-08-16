@@ -29,6 +29,7 @@ export async function createCollectionAction(formData: FormData) {
       description: String(formData.get("description")).trim() || undefined,
       visibility,
       accessPin: accessPin || undefined,
+      homepage: formData.get("homepage") === "on",
     });
   } catch {
     redirect("/?error=collection");
@@ -44,6 +45,7 @@ export async function updateCollectionAction(collectionId: string, slug: string,
       description: String(formData.get("description") ?? "").trim() || undefined,
       visibility: String(formData.get("visibility") ?? "PRIVATE"),
       accessPin: String(formData.get("accessPin") ?? "").trim() || undefined,
+      homepage: formData.get("homepage") === "on",
     });
   } catch {
     redirect("/collections?error=collection");

@@ -13,6 +13,8 @@ nav a.active { color: #e9522e; }
 .collectionModal { position: relative; width: min(100%, 32rem); padding: 2rem; background: #f6f4ef; }
 .readOnlyField { display: grid; gap: .35rem; margin: 0; color: #8b887f; font-size: .85rem; }
 .readOnlyField span { color: #6c6b63; font-size: .65rem; text-transform: uppercase; letter-spacing: .05em; }
+.checkboxLabel { display: flex; grid-template-columns: auto 1fr; align-items: center; gap: .5rem; text-transform: none; }
+.checkboxLabel input { width: auto; }
 .photoWorkspace { display: grid; grid-template-columns: minmax(16rem, 28rem) 1fr; gap: 4rem; padding-top: 2rem; }
 .uploadPanel { border: 1px solid #d8d4c9; padding: 1.5rem; }
 .heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
