@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+:root { --ink: #1c1c19; --paper: #f4f1e9; --sun: #e9522e; --leaf: #6c8765; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: Georgia, "Times New Roman", serif; }
+a { color: inherit; text-decoration: none; }
+.siteHeader { display: flex; justify-content: space-between; align-items: center; padding: 1.5rem 3vw; font-family: "Courier New", monospace; font-size: .8rem; letter-spacing: .06em; }
+.wordmark { font-weight: 700; font-size: 1rem; }
+nav { display: flex; gap: 1.5rem; }
+.intro { min-height: 58vh; display: flex; flex-direction: column; justify-content: flex-end; padding: 3vw; }
+.eyebrow { font-family: "Courier New", monospace; font-size: .75rem; letter-spacing: .06em; margin: 0 0 1rem; }
+h1 { font-size: clamp(3.5rem, 9vw, 9rem); line-height: .86; font-weight: 400; letter-spacing: 0; margin: 0; }
+.gallery { display: grid; grid-template-columns: repeat(12, 1fr); gap: .65rem; padding: 3vw; }
+.photo { min-height: 28rem; grid-column: span 5; background: linear-gradient(140deg, #a5aa87, #344b3d 55%, #e3be86); display: flex; align-items: end; padding: 1rem; color: #fff; text-transform: uppercase; font-family: "Courier New", monospace; font-size: .65rem; letter-spacing: .08em; }
+.photo:nth-child(2) { grid-column: span 7; background: linear-gradient(155deg, #c69356, #eee1bd 54%, #899064); }
+.photo:nth-child(3) { background: linear-gradient(155deg, #1d3036, #556874 52%, #ed784f); }
+.photo:nth-child(4) { background: linear-gradient(140deg, #4e5943, #182f2c 57%, #b6a47d); }
+.photo:nth-child(5) { background: linear-gradient(130deg, #815d48, #d8ba9a 59%, #573e39); }
+.photoTall { min-height: 43rem; }
+.photoWide { grid-column: span 7; }
+footer { min-height: 40vh; display: flex; flex-direction: column; justify-content: end; gap: .5rem; padding: 3vw; font-size: clamp(1.5rem, 3vw, 3rem); }
+footer p { margin: 0; }
+footer a { color: var(--sun); }
+.collectionPage { min-height: 100vh; }
+.collectionIntro { max-width: 50rem; min-height: 72vh; display: flex; flex-direction: column; justify-content: center; padding: 3vw; }
+.collectionIntro h1 { font-size: clamp(3.5rem, 9vw, 8rem); }
+.collectionDescription { max-width: 36rem; margin: 2rem 0 0; font-size: 1.2rem; line-height: 1.5; }
+.collectionNote { margin-top: 2rem; font-family: "Courier New", monospace; font-size: .8rem; }
+.pinGate { display: grid; gap: 1rem; width: min(100%, 22rem); margin-top: 2rem; font-family: "Courier New", monospace; font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; }
+.pinGate label { display: grid; gap: .5rem; }
+.pinGate input { border: 1px solid var(--ink); background: transparent; padding: .75rem; font: inherit; }
+.pinGate button { width: fit-content; border: 0; background: var(--sun); color: white; padding: .8rem 1rem; font: inherit; cursor: pointer; }
+.pinError { margin: 0; color: #b5280f; text-transform: none; }
+.photoGrid { display: grid; grid-template-columns: repeat(12, 1fr); gap: .65rem; margin-top: 3rem; } .photoGrid img { grid-column: span 6; width: 100%; height: auto; min-height: 18rem; object-fit: cover; background: #dad5c8; } .photoGrid img:nth-child(3n) { grid-column: span 12; } @media (max-width: 700px) { .collectionIntro { padding: 1.25rem; } .photoGrid { grid-template-columns: repeat(2, 1fr); gap: .4rem; } .photoGrid img, .photoGrid img:nth-child(3n) { grid-column: span 2; min-height: 14rem; } }
+@media (max-width: 700px) { .siteHeader { padding: 1.25rem 1.25rem; } .intro, .gallery, footer { padding-left: 1.25rem; padding-right: 1.25rem; } .intro { min-height: 48vh; } .gallery { grid-template-columns: repeat(2, 1fr); gap: .4rem; } .photo, .photo:nth-child(2), .photoWide { grid-column: span 2; min-height: 21rem; } .photoTall { min-height: 30rem; } }

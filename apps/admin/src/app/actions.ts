@@ -1,0 +1,79 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { createCollection, updateCollection, updatePhoto, uploadPhoto } from "@/lib/api";
+import { createSession, destroySession } from "@/lib/session";
+
+export async function loginAction(formData: FormData) {
+  const username = formData.get("username");
+  const password = formData.get("password");
+  if (username !== (process.env.ADMIN_USERNAME ?? "admin") || password !== (process.env.ADMIN_PASSWORD ?? "admin")) {
+    redirect("/login?error=invalid");
+  }
+  await createSession();
+  redirect("/");
+}
+
+export async function logoutAction() {
+  await destroySession();
+  redirect("/login");
+}
+
+export async function createCollectionAction(formData: FormData) {
+  const visibility = String(formData.get("visibility"));
+  const accessPin = String(formData.get("accessPin") ?? "");
+  try {
+    await createCollection({
+      slug: String(formData.get("slug")).trim(),
+      title: String(formData.get("title")).trim(),
+      description: String(formData.get("description")).trim() || undefined,
+      visibility,
+      accessPin: accessPin || undefined,
+    });
+  } catch {
+    redirect("/?error=collection");
+  }
+  redirect("/");
+}
+
+export async function updateCollectionAction(collectionId: string, slug: string, formData: FormData) {
+  try {
+    await updateCollection(collectionId, {
+      slug,
+      title: String(formData.get("title") ?? "").trim(),
+      description: String(formData.get("description") ?? "").trim() || undefined,
+      visibility: String(formData.get("visibility") ?? "PRIVATE"),
+      accessPin: String(formData.get("accessPin") ?? "").trim() || undefined,
+    });
+  } catch {
+    redirect("/collections?error=collection");
+  }
+  redirect("/collections");
+}
+
+export async function uploadPhotoAction(collectionId: string, formData: FormData) {
+  if (collectionId === "selected") collectionId = String(formData.get("collectionId") ?? "");
+  if (!collectionId) redirect("/?tab=photos&error=upload");
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) redirect("/?tab=photos&error=upload");
+  try {
+    await uploadPhoto(collectionId, file);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "The image could not be uploaded.";
+    redirect(`/?tab=photos&error=${encodeURIComponent(message)}`);
+  }
+  redirect("/");
+}
+
+export async function updatePhotoAction(photoId: string, formData: FormData) {
+  try {
+    await updatePhoto(photoId, {
+      collectionId: String(formData.get("collectionId") ?? ""),
+      title: String(formData.get("title") ?? ""),
+      description: String(formData.get("description") ?? ""),
+    });
+  } catch {
+    redirect("/photos?error=metadata");
+  }
+  redirect("/photos");
+}
