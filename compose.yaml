@@ -1,5 +1,6 @@
 services:
   web:
+    container_name: photo-gallery-web
     build: ./apps/web
     environment:
       NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8081}
@@ -11,6 +12,7 @@ services:
       - api
 
   admin:
+    container_name: photo-gallery-admin
     build: ./apps/admin
     environment:
       NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8081}
@@ -25,6 +27,7 @@ services:
       - api
 
   api:
+    container_name: photo-gallery-api
     build: ./apps/api
     environment:
       DATABASE_URL: ${DATABASE_URL:-jdbc:postgresql://postgres:5432/photo_gallery}
@@ -46,6 +49,7 @@ services:
         condition: service_started
 
   postgres:
+    container_name: photo-gallery-postgres
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: photo_gallery
@@ -62,6 +66,7 @@ services:
       - postgres-data:/var/lib/postgresql/data
 
   minio:
+    container_name: photo-gallery-minio
     image: minio/minio:latest
     command: server /data --console-address ":9001"
     environment:
