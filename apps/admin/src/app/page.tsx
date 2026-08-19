@@ -5,7 +5,7 @@ import CreateCollectionModal from "./CreateCollectionModal";
 import EditCollectionModal from "./EditCollectionModal";
 import PhotoCard from "./PhotoCard";
 import UploadPhotoModal from "./UploadPhotoModal";
-import { getCollections, getPhotoDisplay, getPhotoThumbnail, getPhotos } from "@/lib/api";
+import { getCollections, getPhotos, listAdminTags } from "@/lib/api";
 import { isAuthenticated } from "@/lib/session";
 
 type SearchParams = Promise<{ error?: string; tab?: string }>;
@@ -27,8 +27,7 @@ export async function AdminWorkspace({
 
   const [collections, { error }] = await Promise.all([getCollections(), searchParams]);
   const photos = activeTab === "photos" ? await getPhotos() : [];
-  const thumbnails = new Map(await Promise.all(photos.map(async (photo) => [photo.id, await getPhotoThumbnail(photo.id)] as const)));
-  const displays = new Map(await Promise.all(photos.map(async (photo) => [photo.id, await getPhotoDisplay(photo.id)] as const)));
+  const allTags = activeTab === "photos" ? await listAdminTags() : [];
   const publicSiteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3002";
 
   return (
@@ -56,7 +55,7 @@ export async function AdminWorkspace({
         {activeTab === "photos" && (
           <div className="photoWorkspace">
             <div className="photoAssignmentNote"><p>All uploaded photos</p><span>Photos are grouped by their assigned collection. Use Upload photo above to add another image.</span></div>
-            <div className="photoGroups">{photos.length === 0 ? <div className="empty"><p>No photos uploaded yet.</p><span>Choose a collection and upload the first photograph.</span></div> : Array.from(new Map(photos.map((photo) => [photo.collectionId, { title: photo.collectionTitle, slug: photo.collectionSlug }])).entries()).map(([collectionId, collection]) => <section className="photoGroup" key={collectionId}><div className="photoGroupHeading"><h2>{collection.title}</h2><span>/{collection.slug}</span></div><div className="photoGridAdmin">{photos.filter((photo) => photo.collectionId === collectionId).map((photo) => <PhotoCard key={photo.id} photo={photo} thumbnail={thumbnails.get(photo.id) ?? ""} display={displays.get(photo.id) ?? ""} collections={collections} updateAction={updatePhotoAction.bind(null, photo.id)} />)}</div></section>)}</div>
+            <div className="photoGroups">{photos.length === 0 ? <div className="empty"><p>No photos uploaded yet.</p><span>Choose a collection and upload the first photograph.</span></div> : Array.from(new Map(photos.map((photo) => [photo.collectionId, { title: photo.collectionTitle, slug: photo.collectionSlug }])).entries()).map(([collectionId, collection]) => <section className="photoGroup" key={collectionId}><div className="photoGroupHeading"><h2>{collection.title}</h2><span>/{collection.slug}</span></div><div className="photoGridAdmin">{photos.filter((photo) => photo.collectionId === collectionId).map((photo) => <PhotoCard key={photo.id} photo={photo} collections={collections} allTags={allTags} updateAction={updatePhotoAction.bind(null, photo.id)} />)}</div></section>)}</div>
           </div>
         )}
 

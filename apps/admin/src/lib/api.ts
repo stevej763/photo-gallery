@@ -19,7 +19,17 @@ export type AdminPhoto = {
   description: string | null;
   width: number;
   height: number;
+  tags: Tag[];
 };
+
+export type Tag = {
+  id: string;
+  slug: string;
+  label: string;
+  createdAt: string;
+};
+
+export type TagWithCount = Tag & { photoCount: number };
 
 function adminHeaders() {
   const username = process.env.ADMIN_USERNAME ?? "admin";
@@ -43,27 +53,49 @@ export async function getPhotos() {
   return response.json() as Promise<AdminPhoto[]>;
 }
 
-export async function getPhotoThumbnail(id: string) {
-  const response = await fetch(apiUrl(`/api/v1/admin/photos/${id}/thumbnail`), { headers: adminHeaders(), cache: "no-store" });
-  if (!response.ok) throw new Error("Unable to load photo thumbnail.");
-  const contentType = response.headers.get("content-type") ?? "image/jpeg";
-  return `data:${contentType};base64,${Buffer.from(await response.arrayBuffer()).toString("base64")}`;
-}
 
-export async function getPhotoDisplay(id: string) {
-  const response = await fetch(apiUrl(`/api/v1/admin/photos/${id}/display`), { headers: adminHeaders(), cache: "no-store" });
-  if (!response.ok) throw new Error("Unable to load photo display image.");
-  const contentType = response.headers.get("content-type") ?? "image/jpeg";
-  return `data:${contentType};base64,${Buffer.from(await response.arrayBuffer()).toString("base64")}`;
-}
-
-export async function updatePhoto(id: string, input: { collectionId: string; title: string; description: string }) {
+export async function updatePhoto(id: string, input: { collectionId: string; title: string; description: string; tagIds: string[] }) {
   const response = await fetch(apiUrl(`/api/v1/admin/photos/${id}`), {
     method: "PUT",
     headers: { ...adminHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
   if (!response.ok) throw new Error("Unable to update photo metadata.");
+}
+
+export async function listAdminTags(): Promise<TagWithCount[]> {
+  const response = await fetch(apiUrl("/api/v1/admin/tags"), { headers: adminHeaders(), cache: "no-store" });
+  if (!response.ok) throw new Error("Unable to load tags.");
+  return response.json() as Promise<TagWithCount[]>;
+}
+
+export async function createTag(label: string): Promise<Tag> {
+  const response = await fetch(apiUrl("/api/v1/admin/tags"), {
+    method: "POST",
+    headers: { ...adminHeaders(), "Content-Type": "application/json" },
+    body: JSON.stringify({ label }),
+  });
+  if (response.status === 409) throw new Error("conflict");
+  if (!response.ok) throw new Error("Unable to create tag.");
+  return response.json() as Promise<Tag>;
+}
+
+export async function updateTag(id: string, label: string): Promise<Tag> {
+  const response = await fetch(apiUrl(`/api/v1/admin/tags/${id}`), {
+    method: "PUT",
+    headers: { ...adminHeaders(), "Content-Type": "application/json" },
+    body: JSON.stringify({ label }),
+  });
+  if (!response.ok) throw new Error("Unable to update tag.");
+  return response.json() as Promise<Tag>;
+}
+
+export async function deleteTag(id: string): Promise<void> {
+  const response = await fetch(apiUrl(`/api/v1/admin/tags/${id}`), {
+    method: "DELETE",
+    headers: adminHeaders(),
+  });
+  if (!response.ok) throw new Error("Unable to delete tag.");
 }
 
 export async function createCollection(input: { slug: string; title: string; description?: string; visibility: string; accessPin?: string; homepage?: boolean }) {

@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { createCollection, updateCollection, updatePhoto, uploadPhoto } from "@/lib/api";
+import { createCollection, createTag, deleteTag, updateCollection, updatePhoto, updateTag, uploadPhoto } from "@/lib/api";
 import { createSession, destroySession } from "@/lib/session";
 
 export async function loginAction(formData: FormData) {
@@ -73,9 +73,40 @@ export async function updatePhotoAction(photoId: string, formData: FormData) {
       collectionId: String(formData.get("collectionId") ?? ""),
       title: String(formData.get("title") ?? ""),
       description: String(formData.get("description") ?? ""),
+      tagIds: formData.getAll("tagIds").map(String),
     });
   } catch {
     redirect("/photos?error=metadata");
   }
   redirect("/photos");
+}
+
+export async function createTagAction(formData: FormData) {
+  try {
+    await createTag(String(formData.get("label") ?? "").trim());
+  } catch (error) {
+    if (error instanceof Error && error.message === "conflict") {
+      redirect("/tags?creating=1&error=conflict");
+    }
+    redirect("/tags?error=create");
+  }
+  redirect("/tags");
+}
+
+export async function updateTagAction(formData: FormData) {
+  try {
+    await updateTag(String(formData.get("id") ?? ""), String(formData.get("label") ?? "").trim());
+  } catch {
+    redirect("/tags?error=update");
+  }
+  redirect("/tags");
+}
+
+export async function deleteTagAction(formData: FormData) {
+  try {
+    await deleteTag(String(formData.get("id") ?? ""));
+  } catch {
+    redirect("/tags?error=delete");
+  }
+  redirect("/tags");
 }
