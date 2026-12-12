@@ -2,17 +2,31 @@ package uk.stevelab.api.media;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.Transparency;
+import java.awt.color.ColorSpace;
+import java.awt.color.ICC_ColorSpace;
+import java.awt.color.ICC_Profile;
 import java.awt.image.BufferedImage;
+import java.awt.image.ColorConvertOp;
+import java.awt.image.ComponentColorModel;
+import java.awt.image.DataBuffer;
+import java.awt.image.WritableRaster;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.EnumMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.zip.DataFormatException;
+import java.util.zip.Inflater;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
+import javax.imageio.metadata.IIOMetadata;
+import javax.imageio.metadata.IIOMetadataNode;
 import javax.imageio.stream.ImageInputStream;
+
+import org.w3c.dom.Node;
 
 import net.coobird.thumbnailator.Thumbnails;
 
@@ -35,11 +49,13 @@ public final class ImageVariants {
 
     /** @throws RequestValidationException when the bytes are not an image we can read, or it is too large */
     public static Result generate(byte[] original) {
-        int[] stored = storedSize(original);
+        Header header = readHeader(original);
+        int[] stored = { header.width(), header.height() };
         if ((long) stored[0] * stored[1] >= MAX_PIXELS) {
             throw new RequestValidationException("This image is 100 megapixels or more. Make it smaller before uploading.");
         }
         BufferedImage largest = readUpright(original, stored, PhotoVariantKind.GENERATED.getFirst().longEdge());
+        if (header.pngProfile() != null) largest = toSrgb(largest, header.pngProfile());
         // The EXIF orientation may have turned the image a quarter turn: compare the long sides' directions.
         boolean turned = (stored[0] > stored[1]) != (largest.getWidth() > largest.getHeight()) && stored[0] != stored[1];
         int width = turned ? stored[1] : stored[0];
@@ -74,15 +90,25 @@ public final class ImageVariants {
                 Math.max(1, (int) Math.round(height * scale)) };
     }
 
-    /** Width and height as stored (before the EXIF orientation), read from the header without decoding the pixels. */
-    private static int[] storedSize(byte[] original) {
+    /**
+     * What the header says, without decoding the pixels: width and height as stored (before the EXIF
+     * orientation), and a PNG's embedded colour profile, if any.
+     */
+    private record Header(int width, int height, ICC_Profile pngProfile) {
+    }
+
+    private static Header readHeader(byte[] original) {
         try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(original))) {
             Iterator<ImageReader> readers = input == null ? null : ImageIO.getImageReaders(input);
             if (readers == null || !readers.hasNext()) throw notReadable(null);
             ImageReader reader = readers.next();
             try {
-                reader.setInput(input, true, true);
-                return new int[] { reader.getWidth(0), reader.getHeight(0) };
+                reader.setInput(input, true, false);
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                // An image that is too large is refused anyway: don't read further than its size.
+                boolean readProfile = (long) width * height < MAX_PIXELS && "png".equalsIgnoreCase(reader.getFormatName());
+                return new Header(width, height, readProfile ? pngProfile(reader.getImageMetadata(0)) : null);
             } finally {
                 reader.dispose();
             }
@@ -90,6 +116,71 @@ public final class ImageVariants {
             if (exception instanceof RequestValidationException validation) throw validation;
             throw notReadable(exception);
         }
+    }
+
+    /**
+     * The RGB profile in a PNG's iCCP chunk, or null. The JDK's JPEG reader converts an embedded profile to sRGB
+     * itself (Display P3 from phones, Adobe RGB from cameras), but its PNG reader ignores the profile, so we
+     * convert PNGs ourselves. A profile we can't use is ignored: the colours are then read as sRGB, as before.
+     */
+    static ICC_Profile pngProfile(IIOMetadata metadata) {
+        if (metadata == null) return null;
+        Node root = metadata.getAsTree("javax_imageio_png_1.0");
+        for (Node child = root.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if ("iCCP".equals(child.getNodeName()) && child instanceof IIOMetadataNode node
+                    && node.getUserObject() instanceof byte[] compressed) {
+                try {
+                    ICC_Profile profile = ICC_Profile.getInstance(inflate(compressed));
+                    return profile.getColorSpaceType() == ColorSpace.TYPE_RGB ? profile : null;
+                } catch (IllegalArgumentException | DataFormatException exception) {
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static byte[] inflate(byte[] compressed) throws DataFormatException {
+        Inflater inflater = new Inflater();
+        try {
+            inflater.setInput(compressed);
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            while (!inflater.finished()) {
+                int count = inflater.inflate(buffer);
+                if (count == 0 && (inflater.needsInput() || inflater.needsDictionary())) throw new DataFormatException("Truncated profile");
+                output.write(buffer, 0, count);
+            }
+            return output.toByteArray();
+        } finally {
+            inflater.end();
+        }
+    }
+
+    /**
+     * Converts pixels that hold values in profile's colour space (but are labelled sRGB, as the PNG reader leaves
+     * them) to sRGB. Done on the already scaled-down image, so it is cheap.
+     */
+    static BufferedImage toSrgb(BufferedImage image, ICC_Profile profile) {
+        int width = image.getWidth();
+        int height = image.getHeight();
+        ComponentColorModel model = new ComponentColorModel(new ICC_ColorSpace(profile), false, false,
+                Transparency.OPAQUE, DataBuffer.TYPE_BYTE);
+        WritableRaster raster = model.createCompatibleWritableRaster(width, height);
+        int[] row = new int[width];
+        int[] samples = new int[width * 3];
+        for (int y = 0; y < height; y++) {
+            image.getRGB(0, y, width, 1, row, 0, width);
+            for (int x = 0; x < width; x++) {
+                samples[x * 3] = (row[x] >> 16) & 0xFF;
+                samples[x * 3 + 1] = (row[x] >> 8) & 0xFF;
+                samples[x * 3 + 2] = row[x] & 0xFF;
+            }
+            raster.setPixels(0, y, width, 1, samples);
+        }
+        BufferedImage converted = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        new ColorConvertOp(null).filter(new BufferedImage(model, raster, false, null), converted);
+        return converted;
     }
 
     /**

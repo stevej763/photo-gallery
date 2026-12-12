@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.awt.Color;
+import java.awt.color.ColorSpace;
+import java.awt.color.ICC_Profile;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -98,6 +100,31 @@ class ImageVariantsTest {
         assertThat(result.height()).isEqualTo(4000);
         assertSize(result, PhotoVariantKind.DOWNLOAD, 2880, 3840);
         assertSize(result, PhotoVariantKind.THUMBNAIL, 360, 480);
+    }
+
+    // Linear RGB is built into the JDK. A stored grey of 128 in linear RGB is about 188 in sRGB; read as sRGB
+    // (the profile ignored) it would stay 128.
+    private static final ICC_Profile LINEAR_RGB = ICC_Profile.getInstance(ColorSpace.CS_LINEAR_RGB);
+
+    @Test
+    void convertsAJpegWithAnEmbeddedProfileToSrgb() {
+        ImageVariants.Result result = ImageVariants.generate(TestImages.jpegWithProfile(64, 64, new Color(128, 128, 128), LINEAR_RGB));
+        assertThat(Color.decode(result.dominantColor()).getGreen()).isBetween(184, 192);
+    }
+
+    @Test
+    void convertsAPngWithAnEmbeddedProfileToSrgb() {
+        ImageVariants.Result result = ImageVariants.generate(TestImages.pngWithProfile(64, 64, new Color(128, 128, 128), LINEAR_RGB));
+        Color color = Color.decode(result.dominantColor());
+        assertThat(color.getRed()).isBetween(184, 192);
+        assertThat(color.getGreen()).isBetween(184, 192);
+        assertThat(color.getBlue()).isBetween(184, 192);
+    }
+
+    @Test
+    void leavesAPngWithoutAProfileAsItIs() {
+        ImageVariants.Result result = ImageVariants.generate(TestImages.png(DominantColorTest.solid(64, 64, new Color(128, 128, 128))));
+        assertThat(result.dominantColor()).isEqualTo("#808080");
     }
 
     private static void assertSize(ImageVariants.Result result, PhotoVariantKind kind, int width, int height) throws IOException {

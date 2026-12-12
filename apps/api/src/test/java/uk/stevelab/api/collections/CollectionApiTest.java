@@ -63,6 +63,17 @@ class CollectionApiTest extends IntegrationTest {
     @Test
     void adminEndpointsNeedCredentials() throws Exception {
         mvc.perform(get("/api/v1/admin/collections")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/collections").header("Authorization", basic("admin", "wrong")))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/collections").header("Authorization", basic("someone", "admin")))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/collections").header("Authorization", basic("admin", "admin")))
+                .andExpect(status().isOk());
+    }
+
+    private static String basic(String username, String password) {
+        return "Basic " + java.util.Base64.getEncoder()
+                .encodeToString((username + ":" + password).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     @Test
