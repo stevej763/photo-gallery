@@ -26,7 +26,7 @@ export function PinGate({ slug, title, error }: { slug: string; title: string; e
           id="pin"
           name="pin"
           type="password"
-          inputMode="numeric"
+          inputMode="text"
           autoComplete="one-time-code"
           required
           aria-invalid={message ? true : undefined}
