@@ -9,13 +9,14 @@ import { VisibilityBadge } from "@/components/VisibilityBadge";
 import { getCollection, getCollectionPhotos, getCollections } from "@/lib/api";
 import { collectionUrl } from "@/lib/links";
 import { isAuthenticated } from "@/lib/session";
+import { ADMIN_TITLE } from "@/lib/site";
 
 type Params = Promise<{ id: string }>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   if (!(await isAuthenticated())) return {};
   const collection = await getCollection((await params).id);
-  return { title: `${collection?.title ?? "Collection"} / Steve's Photos admin` };
+  return { title: `${collection?.title ?? "Collection"} / ${ADMIN_TITLE}` };
 }
 
 export default async function CollectionEditorPage({ params }: { params: Params }) {

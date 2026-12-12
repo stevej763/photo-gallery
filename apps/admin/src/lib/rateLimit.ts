@@ -1,6 +1,7 @@
 // In-memory sliding-window limiter for failed attempts. Per process: fine for a single admin instance.
-const WINDOW_MS = 15 * 60 * 1000;
-const MAX_FAILURES = 5;
+// No Next imports, so node --test can run it.
+
+export const WINDOW_MS = 15 * 60 * 1000;
 
 const failures = new Map<string, number[]>();
 
@@ -11,12 +12,11 @@ function recent(key: string, now: number) {
   return kept;
 }
 
-export function isRateLimited(key: string) {
-  return recent(key, Date.now()).length >= MAX_FAILURES;
+export function isRateLimited(key: string, max: number, now = Date.now()) {
+  return recent(key, now).length >= max;
 }
 
-export function recordFailure(key: string) {
-  const now = Date.now();
+export function recordFailure(key: string, now = Date.now()) {
   failures.set(key, [...recent(key, now), now]);
 }
 

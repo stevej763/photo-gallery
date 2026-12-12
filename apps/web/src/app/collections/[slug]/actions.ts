@@ -7,8 +7,10 @@ import { accessCookieName, API_BASE_URL } from "@/lib/api";
 export async function verifyCollectionPin(slug: string, formData: FormData) {
   const page = `/collections/${slug}`;
   // The API rate-limits PIN attempts per client IP; without this every attempt would come from this server.
+  // The last X-Forwarded-For entry is the one the reverse proxy added; earlier ones are whatever the client sent.
   const headerList = await headers();
-  const clientIp = headerList.get("x-forwarded-for")?.split(",")[0]?.trim() || headerList.get("x-real-ip") || "";
+  const clientIp = headerList.get("x-forwarded-for")?.split(",").map((entry) => entry.trim()).filter(Boolean).at(-1)
+    || headerList.get("x-real-ip") || "";
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}/api/v1/collections/${encodeURIComponent(slug)}/access`, {

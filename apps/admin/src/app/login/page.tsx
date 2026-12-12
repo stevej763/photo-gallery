@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { isAuthenticated } from "@/lib/session";
 import { loginAction } from "../actions";
+import { ADMIN_TITLE, SITE_NAME } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Sign in / Steve's Photos admin" };
+export const metadata: Metadata = { title: `Sign in / ${ADMIN_TITLE}` };
 
 const ERRORS: Record<string, string> = {
   "rate-limited": "Too many failed attempts. Try again in 15 minutes.",
@@ -19,7 +20,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <main className="flex min-h-screen items-center justify-center px-4 py-12">
       <form action={loginAction} className="card flex w-full max-w-[400px] flex-col gap-5 p-8">
         <div className="flex items-center gap-2.5">
-          <span className="font-display text-xl tracking-[-0.01em]">Steve&rsquo;s Photos</span>
+          <span className="font-display text-xl tracking-[-0.01em]">{SITE_NAME}</span>
           <span className="rounded-md bg-badge-neutral px-2 py-[3px] text-xs font-medium text-badge-neutral-ink">Admin</span>
         </div>
         <h1 className="text-2xl font-semibold">Sign in</h1>

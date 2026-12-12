@@ -19,6 +19,7 @@ import {
   updateCollection,
   type Visibility,
 } from "@/lib/api";
+import { clientIpFrom } from "@/lib/clientIp";
 import { requiredSetting } from "@/lib/env";
 import { clearFailures, isRateLimited, recordFailure } from "@/lib/rateLimit";
 import { createSession, destroySession, requireAdmin } from "@/lib/session";
@@ -36,7 +37,7 @@ function safeEqual(a: string, b: string) {
 
 async function clientIp() {
   const headerList = await headers();
-  return headerList.get("x-forwarded-for")?.split(",")[0]?.trim() || headerList.get("x-real-ip") || "unknown";
+  return clientIpFrom(headerList.get("x-forwarded-for"), headerList.get("x-real-ip"));
 }
 
 /** The API's own message when it gave one (they are written for people), otherwise the fallback. */
@@ -66,9 +67,16 @@ function refresh(collectionId?: string) {
 
 // ---- Session
 
+/** Failed sign-ins: 5 per IP, and 50 across all IPs (the backstop if addresses are faked), per 15 minutes. */
+const MAX_LOGIN_FAILURES_PER_IP = 5;
+const MAX_LOGIN_FAILURES = 50;
+const ALL_LOGINS = "login|*";
+
 export async function loginAction(formData: FormData) {
   const limiterKey = `login|${await clientIp()}`;
-  if (isRateLimited(limiterKey)) redirect("/login?error=rate-limited");
+  if (isRateLimited(limiterKey, MAX_LOGIN_FAILURES_PER_IP) || isRateLimited(ALL_LOGINS, MAX_LOGIN_FAILURES)) {
+    redirect("/login?error=rate-limited");
+  }
 
   const username = String(formData.get("username") ?? "");
   const password = String(formData.get("password") ?? "");
@@ -76,8 +84,10 @@ export async function loginAction(formData: FormData) {
   const passwordOk = safeEqual(password, requiredSetting("ADMIN_PASSWORD"));
   if (!usernameOk || !passwordOk) {
     recordFailure(limiterKey);
+    recordFailure(ALL_LOGINS);
     redirect("/login?error=invalid");
   }
+  // Only this IP's count: a correct sign-in doesn't wipe out failures from others.
   clearFailures(limiterKey);
   await createSession();
   redirect("/collections");
