@@ -17,7 +17,8 @@ import uk.stevelab.api.RequestValidationException;
 
 @Service
 public class PhotoUploadService {
-    private static final List<String> ACCEPTED_CONTENT_TYPES = List.of("image/jpeg", "image/png", "image/webp");
+    /** The JDK decodes JPEG and PNG; it has no WebP decoder. */
+    private static final List<String> ACCEPTED_CONTENT_TYPES = List.of("image/jpeg", "image/png");
 
     private final CollectionService collectionService;
     private final JdbcClient jdbcClient;
@@ -112,7 +113,7 @@ public class PhotoUploadService {
 
     private void validate(MultipartFile file) {
         if (file.isEmpty()) throw new RequestValidationException("Select an image to upload.");
-        if (!ACCEPTED_CONTENT_TYPES.contains(file.getContentType())) throw new RequestValidationException("Only JPEG, PNG, and WebP images are supported.");
+        if (!ACCEPTED_CONTENT_TYPES.contains(file.getContentType())) throw new RequestValidationException("Only JPEG and PNG images are supported.");
     }
 
     private void insertVariant(UUID photoId, PhotoVariantKind variant, String objectKey, String filename, String contentType,

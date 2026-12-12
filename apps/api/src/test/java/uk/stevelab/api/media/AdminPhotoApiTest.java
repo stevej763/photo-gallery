@@ -158,6 +158,17 @@ class AdminPhotoApiTest extends IntegrationTest {
     }
 
     @Test
+    void uploadRefusesWebpWithAClearMessage() throws Exception {
+        Created collection = createCollection("Coast", "PUBLIC", false);
+        MockMultipartFile file = new MockMultipartFile("file", "photo.webp", "image/webp", "RIFF....WEBP".getBytes());
+
+        mvc.perform(admin(multipart(photos(collection)).file(file)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Only JPEG and PNG images are supported."));
+        verify(storage, times(0)).put(anyString(), anyString(), any());
+    }
+
+    @Test
     void uploadRejectsAFileThatIsNotAnImage() throws Exception {
         Created collection = createCollection("Coast", "PUBLIC", false);
         MockMultipartFile file = new MockMultipartFile("file", "fake.jpg", "image/jpeg", "not an image".getBytes());

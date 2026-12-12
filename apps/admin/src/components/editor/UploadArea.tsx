@@ -41,7 +41,7 @@ export function DropZone({ onFiles }: { onFiles: (files: File[]) => void }) {
             browse
           </button>
         </p>
-        <p className="mt-1 text-sm text-muted">JPEG, PNG or WebP. Add as many as you like at once.</p>
+        <p className="mt-1 text-sm text-muted">JPEG or PNG. Add as many as you like at once.</p>
       </div>
       <input
         ref={inputRef}

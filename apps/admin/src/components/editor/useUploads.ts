@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+// The API can only decode JPEG and PNG (the JDK has no WebP decoder).
+export const ACCEPTED_TYPES = ["image/jpeg", "image/png"];
 const MAX_BYTES = 100 * 1024 * 1024; // The API's multipart limit.
 
 export type UploadItem = {
@@ -102,7 +103,7 @@ export function useUploads(collectionId: string, onUploaded: () => void) {
     const added: UploadItem[] = [];
     for (const file of files) {
       const problem = !ACCEPTED_TYPES.includes(file.type)
-        ? "Not a JPEG, PNG or WebP image."
+        ? "Not a JPEG or PNG image."
         : file.size > MAX_BYTES
           ? "Larger than 100 MB."
           : undefined;

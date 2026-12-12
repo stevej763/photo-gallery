@@ -2,13 +2,14 @@ import Link from "next/link";
 import { logoutAction } from "@/app/actions";
 import { publicSiteUrl } from "@/lib/links";
 import { External } from "./icons";
+import { SITE_NAME } from "@/lib/site";
 
 export function AdminHeader() {
   return (
     <header className="border-b border-line bg-card">
       <div className="mx-auto flex min-h-16 max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 sm:px-8">
         <Link href="/collections" className="flex items-center gap-2.5">
-          <span className="font-display text-xl tracking-[-0.01em]">Steve&rsquo;s Photos</span>
+          <span className="font-display text-xl tracking-[-0.01em]">{SITE_NAME}</span>
           <span className="rounded-md bg-badge-neutral px-2 py-[3px] text-xs font-medium text-badge-neutral-ink">Admin</span>
         </Link>
         <nav aria-label="Account" className="flex items-center gap-1">

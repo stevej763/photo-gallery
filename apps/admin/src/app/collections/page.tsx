@@ -9,8 +9,9 @@ import { HomepageBadge, VisibilityBadge } from "@/components/VisibilityBadge";
 import { getCollections, type Collection } from "@/lib/api";
 import { collectionUrl } from "@/lib/links";
 import { isAuthenticated } from "@/lib/session";
+import { ADMIN_TITLE } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Collections / Steve's Photos admin" };
+export const metadata: Metadata = { title: `Collections / ${ADMIN_TITLE}` };
 
 export default async function CollectionsPage() {
   if (!(await isAuthenticated())) redirect("/login");
