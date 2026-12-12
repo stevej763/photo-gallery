@@ -1,0 +1,89 @@
+package uk.stevelab.api.media;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+
+import javax.imageio.ImageIO;
+
+import org.junit.jupiter.api.Test;
+
+class ImageVariantsTest {
+    @Test
+    void fitScalesTheLongEdgeDownAndKeepsTheAspectRatio() {
+        assertThat(ImageVariants.fit(4032, 3024, 1200)).containsExactly(1200, 900);
+        assertThat(ImageVariants.fit(3024, 4032, 600)).containsExactly(450, 600);
+    }
+
+    @Test
+    void fitNeverScalesUp() {
+        assertThat(ImageVariants.fit(500, 300, 2048)).containsExactly(500, 300);
+    }
+
+    @Test
+    void generatesEverySizeAsAReadableJpeg() throws IOException {
+        ImageVariants.Result result = ImageVariants.generate(TestImages.jpeg(4000, 3000, new Color(0x40, 0x60, 0x80)));
+
+        assertThat(result.width()).isEqualTo(4000);
+        assertThat(result.height()).isEqualTo(3000);
+        assertThat(result.renditions()).containsOnlyKeys(PhotoVariantKind.GENERATED);
+        assertSize(result, PhotoVariantKind.DOWNLOAD, 3840, 2880);
+        assertSize(result, PhotoVariantKind.DISPLAY, 2048, 1536);
+        assertSize(result, PhotoVariantKind.GRID, 1200, 900);
+        assertSize(result, PhotoVariantKind.GRID_SMALL, 600, 450);
+        assertSize(result, PhotoVariantKind.THUMBNAIL, 480, 360);
+    }
+
+    @Test
+    void computesTheDominantColour() {
+        ImageVariants.Result result = ImageVariants.generate(TestImages.jpeg(800, 600, new Color(0xB3, 0x40, 0x1F)));
+        // JPEG compression shifts a solid colour by a step or two.
+        Color color = Color.decode(result.dominantColor());
+        assertThat(color.getRed()).isBetween(0xB3 - 3, 0xB3 + 3);
+        assertThat(color.getGreen()).isBetween(0x40 - 3, 0x40 + 3);
+        assertThat(color.getBlue()).isBetween(0x1F - 3, 0x1F + 3);
+    }
+
+    @Test
+    void doesNotScaleSmallImagesUp() throws IOException {
+        ImageVariants.Result result = ImageVariants.generate(TestImages.jpeg(500, 300, Color.GRAY));
+        assertSize(result, PhotoVariantKind.DOWNLOAD, 500, 300);
+        assertSize(result, PhotoVariantKind.GRID, 500, 300);
+        assertSize(result, PhotoVariantKind.THUMBNAIL, 480, 288);
+    }
+
+    @Test
+    void appliesTheExifOrientation() throws IOException {
+        ImageVariants.Result result = ImageVariants.generate(TestImages.jpegRotatedByExif(400, 200));
+
+        assertThat(result.width()).isEqualTo(200);
+        assertThat(result.height()).isEqualTo(400);
+        assertSize(result, PhotoVariantKind.DISPLAY, 200, 400);
+    }
+
+    @Test
+    void flattensTransparencyOntoWhite() {
+        BufferedImage transparent = new BufferedImage(50, 50, BufferedImage.TYPE_INT_ARGB);
+        ImageVariants.Result result = ImageVariants.generate(TestImages.png(transparent));
+        assertThat(result.dominantColor()).isEqualTo("#ffffff");
+    }
+
+    @Test
+    void rejectsBytesThatAreNotAnImage() {
+        assertThatThrownBy(() -> ImageVariants.generate("not an image".getBytes()))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static void assertSize(ImageVariants.Result result, PhotoVariantKind kind, int width, int height) throws IOException {
+        ImageVariants.Rendition rendition = result.renditions().get(kind);
+        assertThat(rendition.width()).as(kind + " width").isEqualTo(width);
+        assertThat(rendition.height()).as(kind + " height").isEqualTo(height);
+        BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(rendition.bytes()));
+        assertThat(decoded.getWidth()).as(kind + " encoded width").isEqualTo(width);
+        assertThat(decoded.getHeight()).as(kind + " encoded height").isEqualTo(height);
+    }
+}

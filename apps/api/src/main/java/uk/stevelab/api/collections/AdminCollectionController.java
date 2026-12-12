@@ -25,20 +25,31 @@ public class AdminCollectionController {
         this.collectionService = collectionService;
     }
 
+    /** Newest first. */
     @GetMapping
-    List<CollectionResponse> list() {
+    List<AdminCollectionResponse> list() {
         return collectionService.list();
+    }
+
+    @GetMapping("/{id}")
+    AdminCollectionResponse get(@PathVariable UUID id) {
+        return collectionService.getAdmin(id);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    CollectionResponse create(@Valid @RequestBody CollectionRequest request) {
+    AdminCollectionResponse create(@Valid @RequestBody CollectionRequest request) {
         return collectionService.create(request);
     }
 
     @PutMapping("/{id}")
-    CollectionResponse update(@PathVariable UUID id, @Valid @RequestBody CollectionRequest request) {
+    AdminCollectionResponse update(@PathVariable UUID id, @Valid @RequestBody CollectionRequest request) {
         return collectionService.update(id, request);
+    }
+
+    @PutMapping("/{id}/cover")
+    AdminCollectionResponse setCover(@PathVariable UUID id, @RequestBody CoverRequest request) {
+        return collectionService.setCover(id, request.photoId());
     }
 
     @DeleteMapping("/{id}")

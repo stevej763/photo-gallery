@@ -1,6 +1,5 @@
 package uk.stevelab.api.media;
 
-import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -12,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,14 +27,16 @@ public class AdminPhotoManagementController {
         this.adminPhotoService = adminPhotoService;
     }
 
-    @GetMapping
-    List<AdminPhotoResponse> list() {
-        return adminPhotoService.list();
+    @PutMapping("/{id}/caption")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void updateCaption(@PathVariable UUID id, @Valid @RequestBody CaptionRequest request) {
+        adminPhotoService.updateCaption(id, request.caption());
     }
 
-    @PutMapping("/{id}")
-    void update(@PathVariable UUID id, @Valid @RequestBody PhotoMetadataRequest request) {
-        adminPhotoService.update(id, request);
+    @PostMapping("/move")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void move(@Valid @RequestBody MovePhotosRequest request) {
+        adminPhotoService.move(request.photoIds(), request.collectionId());
     }
 
     @DeleteMapping("/{id}")
@@ -43,16 +45,12 @@ public class AdminPhotoManagementController {
         adminPhotoService.delete(id);
     }
 
-    @GetMapping("/{id}/thumbnail")
-    ResponseEntity<byte[]> thumbnail(@PathVariable UUID id) {
-        PhotoReadService.PhotoContent photo = adminPhotoService.image(id, "THUMBNAIL");
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType(photo.contentType()))
-                .cacheControl(CacheControl.noStore()).body(photo.bytes());
-    }
-
-    @GetMapping("/{id}/display")
-    ResponseEntity<byte[]> display(@PathVariable UUID id) {
-        PhotoReadService.PhotoContent photo = adminPhotoService.image(id, "DISPLAY");
+    /** variant: thumbnail, grid-small, grid or display. */
+    @GetMapping("/{id}/{variant}")
+    ResponseEntity<byte[]> image(@PathVariable UUID id, @PathVariable String variant) {
+        PhotoVariantKind kind = PhotoVariantKind.viewable(variant).orElse(null);
+        if (kind == null) return ResponseEntity.notFound().build();
+        PhotoReadService.PhotoContent photo = adminPhotoService.image(id, kind);
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(photo.contentType()))
                 .cacheControl(CacheControl.noStore()).body(photo.bytes());
     }

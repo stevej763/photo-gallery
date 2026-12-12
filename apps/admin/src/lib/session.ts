@@ -27,6 +27,14 @@ export async function requireAdmin() {
   if (!(await isAuthenticated())) redirect("/login");
 }
 
+/**
+ * The same check as requireAdmin(), for route handlers: returns a 401 response to send back when there is
+ * no valid session (a redirect is no use to an image request or an upload), or null when the admin is signed in.
+ */
+export async function unauthorizedUnlessAdmin(): Promise<Response | null> {
+  return (await isAuthenticated()) ? null : new Response("Unauthorized", { status: 401 });
+}
+
 export async function createSession() {
   const payload = Buffer.from("admin").toString("base64url");
   (await cookies()).set(sessionCookie, `${payload}.${sign(payload)}`, {

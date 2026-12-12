@@ -1,11 +1,32 @@
 "use server";
 
+// Server actions are public POST endpoints: every action that changes anything calls requireAdmin() first,
+// because the page-level session check does not protect them.
+
 import { createHash, timingSafeEqual } from "node:crypto";
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { createCollection, createTag, deleteCollection, deletePhoto, deleteTag, updateCollection, updatePhoto, updateTag, uploadPhoto } from "@/lib/api";
+import {
+  ApiError,
+  createCollection,
+  deleteCollection,
+  deletePhoto,
+  movePhotos,
+  reorderPhotos,
+  setCover,
+  updateCaption,
+  updateCollection,
+  type Visibility,
+} from "@/lib/api";
 import { clearFailures, isRateLimited, recordFailure } from "@/lib/rateLimit";
 import { createSession, destroySession, requireAdmin } from "@/lib/session";
+
+/** What an action reports back to the form or button that ran it. */
+export type ActionResult = { error?: string; saved?: number };
+
+const VISIBILITIES: Visibility[] = ["PUBLIC", "UNLISTED", "PRIVATE"];
+const MIN_PIN_LENGTH = 4;
 
 function safeEqual(a: string, b: string) {
   // Hash both sides so the buffers are always the same length.
@@ -17,9 +38,32 @@ async function clientIp() {
   return headerList.get("x-forwarded-for")?.split(",")[0]?.trim() || headerList.get("x-real-ip") || "unknown";
 }
 
-function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error ? error.message : fallback;
+/** The API's own message when it gave one (they are written for people), otherwise the fallback. */
+function failure(error: unknown, fallback: string): ActionResult {
+  if (error instanceof ApiError) return { error: error.message };
+  console.error(fallback, error);
+  return { error: fallback };
 }
+
+function text(formData: FormData, name: string) {
+  return String(formData.get(name) ?? "").trim();
+}
+
+function visibility(formData: FormData): Visibility | null {
+  const value = text(formData, "visibility") as Visibility;
+  return VISIBILITIES.includes(value) ? value : null;
+}
+
+function ids(values: unknown): string[] {
+  return Array.isArray(values) ? values.filter((value): value is string => typeof value === "string") : [];
+}
+
+function refresh(collectionId?: string) {
+  revalidatePath("/collections");
+  if (collectionId) revalidatePath(`/collections/${collectionId}`);
+}
+
+// ---- Session
 
 export async function loginAction(formData: FormData) {
   const limiterKey = `login|${await clientIp()}`;
@@ -35,7 +79,7 @@ export async function loginAction(formData: FormData) {
   }
   clearFailures(limiterKey);
   await createSession();
-  redirect("/");
+  redirect("/collections");
 }
 
 export async function logoutAction() {
@@ -43,120 +87,127 @@ export async function logoutAction() {
   redirect("/login");
 }
 
-export async function createCollectionAction(formData: FormData) {
+// ---- Collections
+
+/** The new collection dialog. On success, opens the new collection's editor. */
+export async function createCollectionAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireAdmin();
-  const visibility = String(formData.get("visibility"));
-  const accessPin = String(formData.get("accessPin") ?? "");
+  const title = text(formData, "title");
+  const chosen = visibility(formData);
+  const accessPin = text(formData, "accessPin");
+  if (!title) return { error: "Give the collection a title." };
+  if (!chosen) return { error: "Choose who can see the collection." };
+  if (chosen === "PRIVATE" && accessPin.length < MIN_PIN_LENGTH) return { error: `The PIN needs at least ${MIN_PIN_LENGTH} digits.` };
+
+  let id: string;
   try {
-    await createCollection({
-      slug: String(formData.get("slug")).trim(),
-      title: String(formData.get("title")).trim(),
-      description: String(formData.get("description")).trim() || undefined,
-      visibility,
-      accessPin: accessPin || undefined,
-      homepage: formData.get("homepage") === "on",
-    });
-  } catch {
-    redirect("/?error=collection");
+    id = (await createCollection({ title, visibility: chosen, accessPin: chosen === "PRIVATE" ? accessPin : undefined })).id;
+  } catch (error) {
+    return failure(error, "The collection could not be created.");
   }
-  redirect("/");
+  refresh();
+  redirect(`/collections/${id}`);
 }
 
-export async function updateCollectionAction(collectionId: string, slug: string, formData: FormData) {
+/** The editor's settings panel. A blank PIN keeps the current one. */
+export async function updateCollectionAction(collectionId: string, _previous: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireAdmin();
+  const title = text(formData, "title");
+  const chosen = visibility(formData);
+  const accessPin = text(formData, "accessPin");
+  if (!title) return { error: "Give the collection a title." };
+  if (!chosen) return { error: "Choose who can see the collection." };
+  if (accessPin && accessPin.length < MIN_PIN_LENGTH) return { error: `The PIN needs at least ${MIN_PIN_LENGTH} digits.` };
+
   try {
     await updateCollection(collectionId, {
-      slug,
-      title: String(formData.get("title") ?? "").trim(),
-      description: String(formData.get("description") ?? "").trim() || undefined,
-      visibility: String(formData.get("visibility") ?? "PRIVATE"),
-      accessPin: String(formData.get("accessPin") ?? "").trim() || undefined,
-      homepage: formData.get("homepage") === "on",
+      title,
+      description: text(formData, "description") || null,
+      visibility: chosen,
+      accessPin: chosen === "PRIVATE" && accessPin ? accessPin : undefined,
+      homepage: chosen === "PUBLIC" && formData.get("homepage") === "on",
+      allowDownloads: formData.get("allowDownloads") === "on",
     });
-  } catch {
-    redirect("/collections?error=collection");
+  } catch (error) {
+    return failure(error, "The changes could not be saved.");
   }
-  redirect("/collections");
+  refresh(collectionId);
+  return { saved: Date.now() };
 }
 
-export async function deleteCollectionAction(collectionId: string) {
+export async function deleteCollectionAction(collectionId: string): Promise<ActionResult> {
   await requireAdmin();
   try {
     await deleteCollection(collectionId);
   } catch (error) {
-    redirect(`/collections?error=${encodeURIComponent(errorMessage(error, "The collection could not be deleted."))}`);
+    return failure(error, "The collection could not be deleted.");
   }
+  refresh();
   redirect("/collections");
 }
 
-export async function uploadPhotoAction(collectionId: string, formData: FormData) {
+// ---- Photos
+
+export async function setCoverAction(collectionId: string, photoId: string): Promise<ActionResult> {
   await requireAdmin();
-  if (collectionId === "selected") collectionId = String(formData.get("collectionId") ?? "");
-  if (!collectionId) redirect("/?tab=photos&error=upload");
-  const file = formData.get("file");
-  if (!(file instanceof File) || file.size === 0) redirect("/?tab=photos&error=upload");
   try {
-    await uploadPhoto(collectionId, file);
+    await setCover(collectionId, photoId);
   } catch (error) {
-    redirect(`/?tab=photos&error=${encodeURIComponent(errorMessage(error, "The image could not be uploaded."))}`);
+    return failure(error, "The cover could not be changed.");
   }
-  redirect("/");
+  refresh(collectionId);
+  return { saved: Date.now() };
 }
 
-export async function updatePhotoAction(photoId: string, formData: FormData) {
+/** photoIds: every photo in the collection, in the new order. */
+export async function reorderPhotosAction(collectionId: string, photoIds: string[]): Promise<ActionResult> {
   await requireAdmin();
   try {
-    await updatePhoto(photoId, {
-      collectionId: String(formData.get("collectionId") ?? ""),
-      title: String(formData.get("title") ?? ""),
-      description: String(formData.get("description") ?? ""),
-      tagIds: formData.getAll("tagIds").map(String),
-    });
-  } catch {
-    redirect("/photos?error=metadata");
+    await reorderPhotos(collectionId, ids(photoIds));
+  } catch (error) {
+    return failure(error, "The new order could not be saved.");
   }
-  redirect("/photos");
+  refresh(collectionId);
+  return { saved: Date.now() };
 }
 
-export async function deletePhotoAction(photoId: string) {
+export async function updateCaptionAction(collectionId: string, photoId: string, caption: string): Promise<ActionResult> {
   await requireAdmin();
   try {
-    await deletePhoto(photoId);
+    await updateCaption(photoId, String(caption ?? ""));
   } catch (error) {
-    redirect(`/photos?error=${encodeURIComponent(errorMessage(error, "The photo could not be deleted."))}`);
+    return failure(error, "The caption could not be saved.");
   }
-  redirect("/photos");
+  refresh(collectionId);
+  return { saved: Date.now() };
 }
 
-export async function createTagAction(formData: FormData) {
+export async function movePhotosAction(fromCollectionId: string, photoIds: string[], toCollectionId: string): Promise<ActionResult> {
   await requireAdmin();
   try {
-    await createTag(String(formData.get("label") ?? "").trim());
+    await movePhotos(ids(photoIds), toCollectionId);
   } catch (error) {
-    if (error instanceof Error && error.message === "conflict") {
-      redirect("/tags?creating=1&error=conflict");
+    return failure(error, "The photos could not be moved.");
+  }
+  refresh(fromCollectionId);
+  revalidatePath(`/collections/${toCollectionId}`);
+  return { saved: Date.now() };
+}
+
+export async function deletePhotosAction(collectionId: string, photoIds: string[]): Promise<ActionResult> {
+  await requireAdmin();
+  const toDelete = ids(photoIds);
+  let deleted = 0;
+  try {
+    for (const id of toDelete) {
+      await deletePhoto(id);
+      deleted++;
     }
-    redirect("/tags?error=create");
+  } catch (error) {
+    refresh(collectionId);
+    const result = failure(error, "The photos could not be deleted.");
+    return deleted > 0 ? { error: `Deleted ${deleted} of ${toDelete.length}. ${result.error}` } : result;
   }
-  redirect("/tags");
-}
-
-export async function updateTagAction(formData: FormData) {
-  await requireAdmin();
-  try {
-    await updateTag(String(formData.get("id") ?? ""), String(formData.get("label") ?? "").trim());
-  } catch {
-    redirect("/tags?error=update");
-  }
-  redirect("/tags");
-}
-
-export async function deleteTagAction(formData: FormData) {
-  await requireAdmin();
-  try {
-    await deleteTag(String(formData.get("id") ?? ""));
-  } catch {
-    redirect("/tags?error=delete");
-  }
-  redirect("/tags");
+  refresh(collectionId);
+  return { saved: Date.now() };
 }

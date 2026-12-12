@@ -1,13 +1,13 @@
 package uk.stevelab.api.collections;
 
+import java.util.List;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import java.util.List;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,20 +23,15 @@ public class PublicCollectionController {
         this.collectionService = collectionService;
     }
 
-    @GetMapping("/{slug}")
-    CollectionResponse get(@PathVariable String slug) {
-        return collectionService.getBySlug(slug);
-    }
-
+    /** Public collections. The homepage collection is the one with homepage: true, if any. */
     @GetMapping
-    List<CollectionResponse> listPublic() {
+    List<PublicCollectionResponse> listPublic() {
         return collectionService.listPublic();
     }
 
-    @GetMapping("/homepage")
-    ResponseEntity<CollectionResponse> homepage() {
-        CollectionResponse homepage = collectionService.getHomepage();
-        return homepage == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(homepage);
+    @GetMapping("/{slug}")
+    PublicCollectionView get(@PathVariable String slug, HttpServletRequest request) {
+        return collectionService.getPublic(slug, AccessCookies.token(slug, request));
     }
 
     @PostMapping("/{slug}/access")
