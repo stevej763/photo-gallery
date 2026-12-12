@@ -120,6 +120,58 @@ class CollectionApiTest extends IntegrationTest {
     }
 
     @Test
+    void aNewPinEndsTheSessionsUnlockedWithTheOldOne() throws Exception {
+        Created collection = createCollection("Smith family", "PRIVATE", false);
+        var session = unlock(collection.slug());
+        Created other = createCollection("Jones family", "PRIVATE", false);
+        var otherSession = unlock(other.slug());
+
+        // Saving without a new PIN keeps sessions.
+        mvc.perform(admin(json(put("/api/v1/admin/collections/" + collection.id()), """
+                {"title": "Smith family", "visibility": "PRIVATE"}
+                """))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/collections/" + collection.slug()).cookie(session))
+                .andExpect(jsonPath("$.locked").value(false));
+
+        mvc.perform(admin(json(put("/api/v1/admin/collections/" + collection.id()), """
+                {"title": "Smith family", "visibility": "PRIVATE", "accessPin": "975310"}
+                """))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/collections/" + collection.slug()).cookie(session))
+                .andExpect(jsonPath("$.locked").value(true));
+        // Another collection's sessions are untouched.
+        mvc.perform(get("/api/v1/collections/" + other.slug()).cookie(otherSession))
+                .andExpect(jsonPath("$.locked").value(false));
+    }
+
+    @Test
+    void leavingPrivateEndsTheSessions() throws Exception {
+        Created collection = createCollection("Smith family", "PRIVATE", false);
+        unlock(collection.slug());
+
+        mvc.perform(admin(json(put("/api/v1/admin/collections/" + collection.id()), """
+                {"title": "Smith family", "visibility": "UNLISTED"}
+                """))).andExpect(status().isOk());
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM collection_access_sessions").query(Integer.class).single()).isZero();
+    }
+
+    @Test
+    void onlyAPublicCollectionHasAPublishedDate() throws Exception {
+        Created collection = createCollection("Coast", "UNLISTED", false);
+        mvc.perform(admin(get("/api/v1/admin/collections/" + collection.id())))
+                .andExpect(jsonPath("$.publishedAt").value((Object) null));
+
+        mvc.perform(admin(json(put("/api/v1/admin/collections/" + collection.id()), """
+                {"title": "Coast", "visibility": "PUBLIC"}
+                """)))
+                .andExpect(jsonPath("$.publishedAt").isNotEmpty());
+
+        mvc.perform(admin(json(put("/api/v1/admin/collections/" + collection.id()), """
+                {"title": "Coast", "visibility": "UNLISTED"}
+                """)))
+                .andExpect(jsonPath("$.publishedAt").value((Object) null));
+    }
+
+    @Test
     void listsOnlyPublicCollectionsAndFlagsTheHomepage() throws Exception {
         createCollection("Unlisted one", "UNLISTED", false);
         createCollection("Private one", "PRIVATE", false);

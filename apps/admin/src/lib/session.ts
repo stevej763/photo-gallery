@@ -1,11 +1,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { requiredSetting } from "@/lib/env";
 
 const sessionCookie = "frame-admin-session";
 
 function secret() {
-  return process.env.ADMIN_SESSION_SECRET ?? "change-this-development-session-secret";
+  return requiredSetting("ADMIN_SESSION_SECRET");
 }
 
 function sign(payload: string) {

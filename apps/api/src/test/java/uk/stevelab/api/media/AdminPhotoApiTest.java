@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -21,6 +22,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
 
 import uk.stevelab.api.IntegrationTest;
@@ -137,6 +139,22 @@ class AdminPhotoApiTest extends IntegrationTest {
                 "GRID", "1200x800", "GRID_SMALL", "600x400", "THUMBNAIL", "480x320"));
         mvc.perform(admin(get(photos(collection))))
                 .andExpect(jsonPath("$[0].dominantColor").value(org.hamcrest.Matchers.matchesPattern("#[0-9a-f]{6}")));
+    }
+
+    @Test
+    void uploadDeletesTheStoredFilesWhenTheRowsCannotBeWritten() throws Exception {
+        Created collection = createCollection("Coast", "PUBLIC", false);
+        // The collection is deleted while the files are being stored, so the rows can't be written.
+        doAnswer(invocation -> jdbc.sql("DELETE FROM collections WHERE id = :id").param("id", collection.id()).update())
+                .when(storage).put(anyString(), anyString(), any());
+        MockMultipartFile file = new MockMultipartFile("file", "beach.jpg", "image/jpeg", TestImages.jpeg(800, 600, Color.GRAY));
+
+        mvc.perform(admin(multipart(photos(collection)).file(file))).andExpect(status().isNotFound());
+
+        ArgumentCaptor<List<String>> deleted = ArgumentCaptor.captor();
+        verify(storage).delete(deleted.capture());
+        assertThat(deleted.getValue()).hasSize(6).allMatch(key -> key.startsWith("photos/"));
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM photos").query(Integer.class).single()).isZero();
     }
 
     @Test

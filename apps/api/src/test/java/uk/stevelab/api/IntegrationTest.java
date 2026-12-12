@@ -38,7 +38,9 @@ import uk.stevelab.api.media.PhotoVariantKind;
  * Runs the whole app against a real Postgres (one container for every test class, so the Spring context is
  * shared). Object storage is a mock: get() returns STORED_BYTES for any key.
  */
-@SpringBootTest
+@SpringBootTest(properties = {
+        "app.admin.username=admin", "app.admin.password=admin",
+        "app.storage.access-key=test", "app.storage.secret-key=test" })
 @AutoConfigureMockMvc
 public abstract class IntegrationTest {
     protected static final byte[] STORED_BYTES = "stored-image-bytes".getBytes(StandardCharsets.UTF_8);
@@ -66,7 +68,7 @@ public abstract class IntegrationTest {
         when(storage.get(anyString())).thenReturn(STORED_BYTES);
     }
 
-    /** HTTP Basic with the default admin credentials from application.properties. */
+    /** HTTP Basic with the admin credentials set in @SpringBootTest above. */
     protected static <B extends AbstractMockHttpServletRequestBuilder<B>> B admin(B request) {
         String credentials = Base64.getEncoder().encodeToString("admin:admin".getBytes(StandardCharsets.UTF_8));
         return request.header(HttpHeaders.AUTHORIZATION, "Basic " + credentials);

@@ -38,14 +38,13 @@ public class PublicPhotoController {
                 .cacheControl(CacheControl.noStore()).body(photo.bytes());
     }
 
-    /** variant: thumbnail, grid-small, grid or display. */
+    /** variant: thumbnail, grid-small, grid or display. Cached for 15 minutes (see ImageResponses). */
     @GetMapping("/{photoId}/{variant}")
     ResponseEntity<byte[]> image(@PathVariable String slug, @PathVariable UUID photoId, @PathVariable String variant,
             HttpServletRequest request) {
         PhotoVariantKind kind = PhotoVariantKind.viewable(variant).orElse(null);
         if (kind == null) return ResponseEntity.notFound().build();
-        PhotoReadService.PhotoContent photo = photoReadService.getImage(slug, photoId, kind, AccessCookies.token(slug, request));
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType(photo.contentType()))
-                .cacheControl(CacheControl.noStore()).body(photo.bytes());
+        StoredImage image = photoReadService.findImage(slug, photoId, kind, AccessCookies.token(slug, request));
+        return ImageResponses.cached(request, image, () -> photoReadService.bytes(image));
     }
 }
