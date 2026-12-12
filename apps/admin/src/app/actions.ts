@@ -3,37 +3,33 @@
 // Server actions are public POST endpoints: every action that changes anything calls requireAdmin() first,
 // because the page-level session check does not protect them.
 
-import { createHash, timingSafeEqual } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   ApiError,
+  changePassword,
   createCollection,
   deleteCollection,
   deletePhoto,
   movePhotos,
   reorderPhotos,
   setCover,
+  signIn,
   updateCaption,
   updateCollection,
   type Visibility,
 } from "@/lib/api";
+import { rememberAccount } from "@/lib/account";
 import { clientIpFrom } from "@/lib/clientIp";
-import { requiredSetting } from "@/lib/env";
 import { clearFailures, isRateLimited, recordFailure } from "@/lib/rateLimit";
-import { createSession, destroySession, requireAdmin } from "@/lib/session";
+import { createSession, destroySession, requireAdmin, requireSignedIn, sessionState } from "@/lib/session";
 
 /** What an action reports back to the form or button that ran it. */
 export type ActionResult = { error?: string; saved?: number };
 
 const VISIBILITIES: Visibility[] = ["PUBLIC", "UNLISTED", "PRIVATE"];
 const MIN_PIN_LENGTH = 4;
-
-function safeEqual(a: string, b: string) {
-  // Hash both sides so the buffers are always the same length.
-  return timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
-}
 
 async function clientIp() {
   const headerList = await headers();
@@ -80,17 +76,58 @@ export async function loginAction(formData: FormData) {
 
   const username = String(formData.get("username") ?? "");
   const password = String(formData.get("password") ?? "");
-  const usernameOk = safeEqual(username, requiredSetting("ADMIN_USERNAME"));
-  const passwordOk = safeEqual(password, requiredSetting("ADMIN_PASSWORD"));
-  if (!usernameOk || !passwordOk) {
+  let account;
+  try {
+    account = await signIn(username, password);
+  } catch (error) {
+    console.error("Unable to check the admin sign-in.", error);
+    redirect("/login?error=unavailable");
+  }
+  if (!account) {
     recordFailure(limiterKey);
     recordFailure(ALL_LOGINS);
     redirect("/login?error=invalid");
   }
   // Only this IP's count: a correct sign-in doesn't wipe out failures from others.
   clearFailures(limiterKey);
-  await createSession();
-  redirect("/collections");
+  rememberAccount(account);
+  await createSession(account);
+  // Still the first password (ADMIN_PASSWORD): choose one before anything else.
+  redirect(account.passwordChangedAt ? "/collections" : "/account/password");
+}
+
+/**
+ * Changes the admin's password. That signs out every other session; this browser gets a new one. A wrong
+ * current password counts against the sign-in rate limit. When the change was required, goes on to the
+ * collections.
+ */
+export async function changePasswordAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
+  await requireSignedIn();
+  const limiterKey = `login|${await clientIp()}`;
+  if (isRateLimited(limiterKey, MAX_LOGIN_FAILURES_PER_IP) || isRateLimited(ALL_LOGINS, MAX_LOGIN_FAILURES)) {
+    return { error: "Too many wrong passwords. Try again in 15 minutes." };
+  }
+  const currentPassword = String(formData.get("currentPassword") ?? "");
+  const newPassword = String(formData.get("newPassword") ?? "");
+  if (newPassword !== String(formData.get("confirmPassword") ?? "")) {
+    return { error: "The new password and its confirmation are different." };
+  }
+  const required = (await sessionState()) === "must-change-password";
+
+  let account;
+  try {
+    account = await changePassword(currentPassword, newPassword);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      recordFailure(limiterKey);
+      recordFailure(ALL_LOGINS);
+    }
+    return failure(error, "Unable to change the password.");
+  }
+  rememberAccount(account);
+  await createSession(account);
+  if (required) redirect("/collections");
+  return { saved: Date.now() };
 }
 
 export async function logoutAction() {

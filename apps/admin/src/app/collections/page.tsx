@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { AdminHeader } from "@/components/AdminHeader";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { Upload } from "@/components/icons";
@@ -8,13 +7,13 @@ import { NewCollectionDialog } from "@/components/NewCollectionDialog";
 import { HomepageBadge, VisibilityBadge } from "@/components/VisibilityBadge";
 import { getCollections, type Collection } from "@/lib/api";
 import { collectionUrl } from "@/lib/links";
-import { isAuthenticated } from "@/lib/session";
+import { requireAdmin } from "@/lib/session";
 import { ADMIN_TITLE } from "@/lib/site";
 
 export const metadata: Metadata = { title: `Collections / ${ADMIN_TITLE}` };
 
 export default async function CollectionsPage() {
-  if (!(await isAuthenticated())) redirect("/login");
+  await requireAdmin();
   const collections = await getCollections();
 
   return (

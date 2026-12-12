@@ -17,6 +17,7 @@ export function AdminHeader() {
             View site <External />
             <span className="sr-only">(opens in a new tab)</span>
           </a>
+          <Link href="/account/password" className="btn btn-ghost text-muted">Password</Link>
           <form action={logoutAction}>
             <button type="submit" className="btn btn-ghost text-muted">Sign out</button>
           </form>

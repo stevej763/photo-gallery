@@ -6,12 +6,13 @@ export const SESSION_HOURS = 12;
 
 /**
  * The signature covers the expiry (so a copied cookie stops working after 12 hours, whatever the browser
- * does) and a fingerprint of the admin's credentials (so changing ADMIN_PASSWORD signs out every session).
+ * does) and a fingerprint of the admin's credentials: ADMIN_USERNAME / ADMIN_PASSWORD and the version of
+ * the admin's own password (when it was last changed). Changing either signs out every session.
  */
-type Keys = { secret: string; username: string; password: string };
+type Keys = { secret: string; username: string; password: string; passwordVersion: string };
 
-function fingerprint({ username, password }: Keys) {
-  return createHash("sha256").update(`${username}\u0000${password}`).digest("base64url");
+function fingerprint({ username, password, passwordVersion }: Keys) {
+  return createHash("sha256").update(`${username}\u0000${password}\u0000${passwordVersion}`).digest("base64url");
 }
 
 function sign(payload: string, keys: Keys) {

@@ -64,7 +64,7 @@ public abstract class IntegrationTest {
 
     @BeforeEach
     void resetDatabase() {
-        jdbc.sql("TRUNCATE collections, photos, photo_variants, collection_access_sessions CASCADE").update();
+        jdbc.sql("TRUNCATE collections, photos, photo_variants, collection_access_sessions, admin_password CASCADE").update();
         when(storage.get(anyString())).thenReturn(STORED_BYTES);
     }
 

@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createToken, SESSION_HOURS, verifyToken } from "./sessionToken.ts";
 
-const keys = { secret: "secret", username: "admin", password: "hunter2" };
+const keys = { secret: "secret", username: "admin", password: "hunter2", passwordVersion: "initial" };
 const now = Date.UTC(2026, 11, 13, 12);
 const hour = 60 * 60 * 1000;
 
@@ -22,6 +22,11 @@ describe("session tokens", () => {
     assert.equal(verifyToken(token, { ...keys, password: "new password" }, now), false);
     assert.equal(verifyToken(token, { ...keys, username: "someone" }, now), false);
     assert.equal(verifyToken(token, { ...keys, secret: "rotated" }, now), false);
+  });
+
+  it("rejects every session once the admin changes their own password", () => {
+    const token = createToken(keys, now);
+    assert.equal(verifyToken(token, { ...keys, passwordVersion: "2026-12-12T10:00:00Z" }, now), false);
   });
 
   it("rejects a token whose expiry was edited", () => {
