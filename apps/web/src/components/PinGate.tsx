@@ -4,6 +4,7 @@ import { Lock } from "./icons";
 const ERRORS: Record<string, string> = {
   "rate-limited": "Too many attempts. Try again in 15 minutes.",
   "invalid-pin": "The PIN was not accepted.",
+  unavailable: "The gallery is unavailable right now. Try again in a moment.",
 };
 
 /** The PIN form for a private collection. error comes from ?error= after a failed attempt (see actions.ts). */

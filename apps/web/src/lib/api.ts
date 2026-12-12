@@ -34,15 +34,14 @@ function sessionHeaders(slug: string, token?: string): HeadersInit {
   return token ? { Cookie: `${accessCookieName(slug)}=${token}` } : {};
 }
 
-/** Public collections, newest first. Returns [] when the API is unavailable. */
+/**
+ * Public collections, newest first. Throws when the API fails, so the page shows the error page (error.tsx)
+ * rather than an empty site that says collections will appear once published.
+ */
 export async function getPublicCollections(): Promise<Collection[]> {
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/v1/collections`, { next: { revalidate: 60 } });
-    if (!response.ok) return [];
-    return (await response.json()) as Collection[];
-  } catch {
-    return [];
-  }
+  const response = await fetch(`${API_BASE_URL}/api/v1/collections`, { next: { revalidate: 60 } });
+  if (!response.ok) throw new Error(`Unable to load collections: ${response.status}`);
+  return (await response.json()) as Collection[];
 }
 
 /** null when there is no such collection. Throws when the API fails. */
