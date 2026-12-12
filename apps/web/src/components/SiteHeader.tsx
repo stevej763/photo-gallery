@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SITE_NAME } from "@/lib/site";
 import { Menu } from "./icons";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -12,9 +13,9 @@ export function SiteHeader({ isolated = false }: { isolated?: boolean }) {
     <header className="border-b border-line">
       <div className="page flex min-h-[60px] items-center justify-between gap-4 py-2 pr-2 sm:min-h-0 sm:py-4 sm:pr-(--page-pad)">
         {isolated ? (
-          <span className={wordmark}>Steve&rsquo;s Photos</span>
+          <span className={wordmark}>{SITE_NAME}</span>
         ) : (
-          <Link href="/" className={`${wordmark} hover:text-accent`}>Steve&rsquo;s Photos</Link>
+          <Link href="/" className={`${wordmark} hover:text-accent`}>{SITE_NAME}</Link>
         )}
         <div className="flex items-center gap-2 sm:-mr-3 sm:gap-5">
           {!isolated && (

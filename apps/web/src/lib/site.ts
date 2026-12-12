@@ -1,6 +1,7 @@
 // The site's name and its public address.
 
 export const SITE_NAME = "Steve’s Photos";
+export const SITE_DESCRIPTION = "Photography by Steve.";
 
 /**
  * An absolute URL on the public site, for anything read off the site: link previews (og:image must be

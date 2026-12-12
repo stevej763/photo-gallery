@@ -2,25 +2,35 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { accessCookieName, API_BASE_URL } from "@/lib/api";
 
 export async function verifyCollectionPin(slug: string, formData: FormData) {
+  const page = `/collections/${slug}`;
   // The API rate-limits PIN attempts per client IP; without this every attempt would come from this server.
   const headerList = await headers();
   const clientIp = headerList.get("x-forwarded-for")?.split(",")[0]?.trim() || headerList.get("x-real-ip") || "";
-  const response = await fetch(`${process.env.API_INTERNAL_BASE_URL ?? "http://localhost:8081"}/api/v1/collections/${slug}/access`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(clientIp ? { "X-Forwarded-For": clientIp } : {}) },
-    body: JSON.stringify({ pin: String(formData.get("pin") ?? "") }),
-  });
-  if (response.status === 429) redirect(`/collections/${slug}?error=rate-limited`);
-  if (!response.ok) redirect(`/collections/${slug}?error=invalid-pin`);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/v1/collections/${encodeURIComponent(slug)}/access`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(clientIp ? { "X-Forwarded-For": clientIp } : {}) },
+      body: JSON.stringify({ pin: String(formData.get("pin") ?? "") }),
+    });
+  } catch {
+    // The API is unreachable. Only the fetch is in the try: redirect() works by throwing.
+    redirect(`${page}?error=unavailable`);
+  }
+  if (response.status >= 500) redirect(`${page}?error=unavailable`);
+  if (response.status === 429) redirect(`${page}?error=rate-limited`);
+  if (!response.ok) redirect(`${page}?error=invalid-pin`);
   const { token } = await response.json() as { token: string };
-  (await cookies()).set(`frame-collection-${slug}`, token, {
+  // The same name the collection page and the image route read (accessCookieName), scoped to this collection.
+  (await cookies()).set(accessCookieName(slug), token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
-    path: `/collections/${slug}`,
+    path: page,
     maxAge: 60 * 60 * 12,
   });
-  redirect(`/collections/${slug}`);
+  redirect(page);
 }

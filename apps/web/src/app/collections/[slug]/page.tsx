@@ -73,7 +73,8 @@ export default async function CollectionPage({
   const isolated = collection.visibility !== "PUBLIC";
   const [photos, publicCollections] = await Promise.all([
     getPhotos(slug, token),
-    isolated ? Promise.resolve([]) : getPublicCollections(),
+    // The list only feeds the "Next collection" band: without it, the page still works.
+    isolated ? Promise.resolve([]) : getPublicCollections().catch(() => []),
   ]);
   const next = isolated ? null : nextCollection(publicCollections, slug);
 
