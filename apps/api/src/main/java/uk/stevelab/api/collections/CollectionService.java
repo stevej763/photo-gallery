@@ -16,14 +16,21 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import uk.stevelab.api.media.MediaStorageService;
+
 @Service
 public class CollectionService {
     private final JdbcClient jdbcClient;
     private final PasswordEncoder passwordEncoder;
+    private final PinAttemptLimiter pinAttemptLimiter;
+    private final MediaStorageService mediaStorageService;
 
-    public CollectionService(JdbcClient jdbcClient, PasswordEncoder passwordEncoder) {
+    public CollectionService(JdbcClient jdbcClient, PasswordEncoder passwordEncoder, PinAttemptLimiter pinAttemptLimiter,
+            MediaStorageService mediaStorageService) {
         this.jdbcClient = jdbcClient;
         this.passwordEncoder = passwordEncoder;
+        this.pinAttemptLimiter = pinAttemptLimiter;
+        this.mediaStorageService = mediaStorageService;
     }
 
     public List<CollectionResponse> list() {
@@ -91,11 +98,16 @@ public class CollectionService {
         }
 
     @Transactional
-    public CollectionAccessResponse verifyAccessPin(String slug, String pin) {
+    public CollectionAccessResponse verifyAccessPin(String slug, String pin, String clientIp) {
+        if (pinAttemptLimiter.isLimited(slug, clientIp)) {
+            throw new TooManyPinAttemptsException();
+        }
         AccessDetails collection = findAccessDetails(slug);
         if (collection.visibility() != CollectionVisibility.PRIVATE || !passwordEncoder.matches(pin, collection.pinHash())) {
+            pinAttemptLimiter.recordFailure(slug, clientIp);
             throw new InvalidCollectionPinException();
         }
+        pinAttemptLimiter.clear(slug, clientIp);
         OffsetDateTime expiresAt = OffsetDateTime.now().plusHours(12);
         String token = newAccessToken();
         jdbcClient.sql("DELETE FROM collection_access_sessions WHERE expires_at < CURRENT_TIMESTAMP").update();
@@ -174,10 +186,19 @@ public class CollectionService {
 
     @Transactional
     public void delete(UUID id) {
+        if (get(id).homepage()) {
+            throw new IllegalArgumentException("The homepage collection cannot be deleted. Set another public collection as homepage first.");
+        }
+        List<String> objectKeys = jdbcClient.sql("""
+                SELECT v.object_key FROM photo_variants v
+                JOIN photos p ON p.id = v.photo_id
+                WHERE p.collection_id = :id
+                """).param("id", id).query(String.class).list();
         int deleted = jdbcClient.sql("DELETE FROM collections WHERE id = :id").param("id", id).update();
         if (deleted == 0) {
             throw new CollectionNotFoundException(id);
         }
+        mediaStorageService.deleteAfterCommit(objectKeys);
     }
 
     private CollectionResponse get(UUID id) {

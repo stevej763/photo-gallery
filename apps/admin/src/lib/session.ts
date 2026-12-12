@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 
 const sessionCookie = "frame-admin-session";
 
@@ -19,6 +20,11 @@ export async function isAuthenticated() {
   const expected = sign(payload);
   if (signature.length !== expected.length || !timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return false;
   return Buffer.from(payload, "base64url").toString("utf8") === "admin";
+}
+
+/** Call at the top of every server action that needs an admin: actions are public POST endpoints. */
+export async function requireAdmin() {
+  if (!(await isAuthenticated())) redirect("/login");
 }
 
 export async function createSession() {

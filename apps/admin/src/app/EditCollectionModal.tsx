@@ -7,9 +7,10 @@ import type { Collection } from "@/lib/api";
 type EditCollectionModalProps = {
   collection: Collection;
   updateAction: (formData: FormData) => void | Promise<void>;
+  deleteAction: () => void | Promise<void>;
 };
 
-export default function EditCollectionModal({ collection, updateAction }: EditCollectionModalProps) {
+export default function EditCollectionModal({ collection, updateAction, deleteAction }: EditCollectionModalProps) {
   const [open, setOpen] = useState(false);
   const [visibility, setVisibility] = useState(collection.visibility);
 
@@ -30,6 +31,17 @@ export default function EditCollectionModal({ collection, updateAction }: EditCo
               {visibility === "PUBLIC" && <label className="checkboxLabel"><input name="homepage" type="checkbox" defaultChecked={collection.homepage} disabled={collection.homepage} />{collection.homepage ? "Homepage collection" : "Set as homepage collection"}</label>}
               <button type="submit">Save changes</button>
             </form>
+            {!collection.homepage && (
+              <form
+                action={deleteAction}
+                onSubmit={(event) => {
+                  const photos = collection.photoCount === 1 ? "1 photo" : `${collection.photoCount} photos`;
+                  if (!confirm(`Delete "${collection.title}" and its ${photos} permanently? This cannot be undone.`)) event.preventDefault();
+                }}
+              >
+                <button className="secondaryButton" type="submit">Delete collection</button>
+              </form>
+            )}
           </section>
         </div>
       )}

@@ -24,7 +24,6 @@ async function getTagPhotos(slug: string): Promise<TagPhoto[]> {
 export default async function TagPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const photos = await getTagPhotos(slug);
-  const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8081";
 
   // Group photos by collection for display
   const byCollection = new Map<string, { title: string; photos: TagPhoto[] }>();
@@ -54,7 +53,7 @@ export default async function TagPage({ params }: { params: Promise<{ slug: stri
                 {group.title}
               </a>
             </h2>
-            <PhotoLightbox photos={group.photos} apiBaseUrl={apiBaseUrl} collectionSlug={collectionSlug} />
+            <PhotoLightbox photos={group.photos} collectionSlug={collectionSlug} />
           </section>
         ))}
     </main>

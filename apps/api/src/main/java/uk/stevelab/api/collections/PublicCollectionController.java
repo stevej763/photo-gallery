@@ -1,5 +1,6 @@
 package uk.stevelab.api.collections;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
@@ -40,7 +41,16 @@ public class PublicCollectionController {
 
     @PostMapping("/{slug}/access")
     @ResponseStatus(HttpStatus.CREATED)
-    CollectionAccessResponse verifyPin(@PathVariable String slug, @Valid @RequestBody CollectionAccessRequest request) {
-        return collectionService.verifyAccessPin(slug, request.pin());
+    CollectionAccessResponse verifyPin(@PathVariable String slug, @Valid @RequestBody CollectionAccessRequest request,
+            HttpServletRequest httpRequest) {
+        return collectionService.verifyAccessPin(slug, request.pin(), clientIp(httpRequest));
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        String forwardedFor = request.getHeader("X-Forwarded-For");
+        if (forwardedFor != null && !forwardedFor.isBlank()) {
+            return forwardedFor.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
     }
 }

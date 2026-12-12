@@ -1,21 +1,30 @@
 package uk.stevelab.api.media;
 
 import java.io.ByteArrayInputStream;
+import java.util.List;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
+import software.amazon.awssdk.services.s3.model.Delete;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
-import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
-import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
+import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
-import software.amazon.awssdk.services.s3.model.S3Exception;
 
 @Service
 public class MediaStorageService {
+    private static final Logger log = LoggerFactory.getLogger(MediaStorageService.class);
+    private static final int MAX_KEYS_PER_DELETE = 1000;
+
     private final S3Client s3Client;
     private final String bucket;
 
@@ -24,8 +33,8 @@ public class MediaStorageService {
         this.bucket = bucket;
     }
 
+    /** The bucket must already exist: compose has Garage create it on first start. */
     public void put(String objectKey, String contentType, byte[] data) {
-        ensureBucket();
         s3Client.putObject(PutObjectRequest.builder()
                 .bucket(bucket)
                 .key(objectKey)
@@ -38,16 +47,38 @@ public class MediaStorageService {
         return s3Client.getObjectAsBytes(GetObjectRequest.builder().bucket(bucket).key(objectKey).build()).asByteArray();
     }
 
-    private void ensureBucket() {
-        try {
-            s3Client.headBucket(HeadBucketRequest.builder().bucket(bucket).build());
-        } catch (NoSuchBucketException exception) {
-            s3Client.createBucket(CreateBucketRequest.builder().bucket(bucket).build());
-        } catch (S3Exception exception) {
-            if (exception.statusCode() != 404) {
-                throw exception;
+    /**
+     * Deletes stored objects. Failures are logged, not thrown: callers use this for cleanup after the
+     * database rows are already gone, so there is nothing left to roll back.
+     */
+    public void delete(List<String> objectKeys) {
+        for (int start = 0; start < objectKeys.size(); start += MAX_KEYS_PER_DELETE) {
+            List<ObjectIdentifier> batch = objectKeys.subList(start, Math.min(start + MAX_KEYS_PER_DELETE, objectKeys.size()))
+                    .stream().map(key -> ObjectIdentifier.builder().key(key).build()).toList();
+            try {
+                DeleteObjectsResponse response = s3Client.deleteObjects(DeleteObjectsRequest.builder()
+                        .bucket(bucket)
+                        .delete(Delete.builder().objects(batch).quiet(true).build())
+                        .build());
+                response.errors().forEach(error -> log.warn("Could not delete stored object {}: {}", error.key(), error.message()));
+            } catch (RuntimeException exception) {
+                log.warn("Could not delete {} stored objects", batch.size(), exception);
             }
-            s3Client.createBucket(CreateBucketRequest.builder().bucket(bucket).build());
         }
+    }
+
+    /** Deletes the objects once the current transaction commits, or straight away if there is none. */
+    public void deleteAfterCommit(List<String> objectKeys) {
+        if (objectKeys.isEmpty()) return;
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            delete(objectKeys);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                delete(objectKeys);
+            }
+        });
     }
 }

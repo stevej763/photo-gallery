@@ -51,7 +51,7 @@ public class PhotoReadService {
                 """).param("photoId", photoId).param("collectionId", collectionId).query((resultSet, rowNumber) -> new StoredVariant(
                 resultSet.getString("object_key"), resultSet.getString("content_type"))).optional()
                 .map(variant -> new PhotoContent(variant.contentType(), mediaStorageService.get(variant.objectKey())))
-                .orElseThrow(() -> new IllegalArgumentException("Photo not found in this collection."));
+                .orElseThrow(() -> new PhotoNotFoundException(photoId));
     }
 
     public PhotoContent getThumbnail(String slug, UUID photoId, String accessToken) {
@@ -64,7 +64,7 @@ public class PhotoReadService {
                 """).param("photoId", photoId).param("collectionId", collectionId).query((resultSet, rowNumber) -> new StoredVariant(
                 resultSet.getString("object_key"), resultSet.getString("content_type"))).optional()
                 .map(variant -> new PhotoContent(variant.contentType(), mediaStorageService.get(variant.objectKey())))
-                .orElseThrow(() -> new IllegalArgumentException("Photo not found in this collection."));
+                .orElseThrow(() -> new PhotoNotFoundException(photoId));
     }
 
     private List<CollectionPhotoResponse> aggregatePhotos(List<PhotoTagRow> rows) {

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { createCollectionAction, logoutAction, updateCollectionAction, updatePhotoAction, uploadPhotoAction } from "./actions";
+import { createCollectionAction, deleteCollectionAction, deletePhotoAction, logoutAction, updateCollectionAction, updatePhotoAction, uploadPhotoAction } from "./actions";
 import CreateCollectionModal from "./CreateCollectionModal";
 import EditCollectionModal from "./EditCollectionModal";
 import PhotoCard from "./PhotoCard";
@@ -9,7 +9,7 @@ import { getCollections, getPhotos, listAdminTags } from "@/lib/api";
 import { isAuthenticated } from "@/lib/session";
 
 type SearchParams = Promise<{ error?: string; tab?: string }>;
-type WorkspaceTab = "collections" | "photos" | "tags";
+type WorkspaceTab = "collections" | "photos";
 
 export default async function AdminHome({ searchParams }: { searchParams: SearchParams }) {
   const { tab } = await searchParams;
@@ -37,7 +37,7 @@ export async function AdminWorkspace({
         <nav>
           <a className={activeTab === "collections" ? "active" : ""} href="/collections">Collections</a>
           <a className={activeTab === "photos" ? "active" : ""} href="/photos">Photos</a>
-          <a className={activeTab === "tags" ? "active" : ""} href="/tags">Tags</a>
+          <a href="/tags">Tags</a>
         </nav>
         <form action={logoutAction}>
           <button className="textButton" type="submit">Sign out</button>
@@ -46,7 +46,7 @@ export async function AdminWorkspace({
       <section>
         <p className="eyebrow">Editorial workspace</p>
         <div className="heading">
-          <h1>{activeTab === "photos" ? "Photos" : activeTab === "tags" ? "Tags" : "Collections"}</h1>
+          <h1>{activeTab === "photos" ? "Photos" : "Collections"}</h1>
           {activeTab === "collections" && <CreateCollectionModal createAction={createCollectionAction} />}
           {activeTab === "photos" && <UploadPhotoModal collections={collections} uploadAction={uploadPhotoAction.bind(null, "selected")} />}
         </div>
@@ -55,14 +55,7 @@ export async function AdminWorkspace({
         {activeTab === "photos" && (
           <div className="photoWorkspace">
             <div className="photoAssignmentNote"><p>All uploaded photos</p><span>Photos are grouped by their assigned collection. Use Upload photo above to add another image.</span></div>
-            <div className="photoGroups">{photos.length === 0 ? <div className="empty"><p>No photos uploaded yet.</p><span>Choose a collection and upload the first photograph.</span></div> : Array.from(new Map(photos.map((photo) => [photo.collectionId, { title: photo.collectionTitle, slug: photo.collectionSlug }])).entries()).map(([collectionId, collection]) => <section className="photoGroup" key={collectionId}><div className="photoGroupHeading"><h2>{collection.title}</h2><span>/{collection.slug}</span></div><div className="photoGridAdmin">{photos.filter((photo) => photo.collectionId === collectionId).map((photo) => <PhotoCard key={photo.id} photo={photo} collections={collections} allTags={allTags} updateAction={updatePhotoAction.bind(null, photo.id)} />)}</div></section>)}</div>
-          </div>
-        )}
-
-        {activeTab === "tags" && (
-          <div className="empty">
-            <p>Tags are next.</p>
-            <span>Tag management will be available here.</span>
+            <div className="photoGroups">{photos.length === 0 ? <div className="empty"><p>No photos uploaded yet.</p><span>Choose a collection and upload the first photograph.</span></div> : Array.from(new Map(photos.map((photo) => [photo.collectionId, { title: photo.collectionTitle, slug: photo.collectionSlug }])).entries()).map(([collectionId, collection]) => <section className="photoGroup" key={collectionId}><div className="photoGroupHeading"><h2>{collection.title}</h2><span>/{collection.slug}</span></div><div className="photoGridAdmin">{photos.filter((photo) => photo.collectionId === collectionId).map((photo) => <PhotoCard key={photo.id} photo={photo} collections={collections} allTags={allTags} updateAction={updatePhotoAction.bind(null, photo.id)} deleteAction={deletePhotoAction.bind(null, photo.id)} />)}</div></section>)}</div>
           </div>
         )}
 
@@ -92,7 +85,7 @@ export async function AdminWorkspace({
                   <div className="summaryMeta">
                     <span>{collection.visibility.toLowerCase()}{collection.passwordProtected ? " / PIN" : ""}{collection.homepage ? " / homepage" : ""}</span>
                     <strong>{collection.photoCount} {collection.photoCount === 1 ? "photo" : "photos"}</strong>
-                    <EditCollectionModal collection={collection} updateAction={updateCollectionAction.bind(null, collection.id, collection.slug)} />
+                    <EditCollectionModal collection={collection} updateAction={updateCollectionAction.bind(null, collection.id, collection.slug)} deleteAction={deleteCollectionAction.bind(null, collection.id)} />
                   </div>
                 </article>
               ))}

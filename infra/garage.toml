@@ -1,0 +1,22 @@
+# Garage single-node config for local development.
+# Secrets are not stored here: rpc_secret and admin_token come from the
+# GARAGE_RPC_SECRET and GARAGE_ADMIN_TOKEN environment variables (see compose.yaml).
+
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "sqlite"
+
+# One node, one copy of each object.
+replication_factor = 1
+
+rpc_bind_addr = "[::]:3901"
+rpc_public_addr = "127.0.0.1:3901"
+
+[s3_api]
+# Clients must sign requests with this region: it must match S3_REGION for the API.
+s3_region = "garage"
+api_bind_addr = "[::]:3900"
+
+[admin]
+# Admin API and web UI (http://localhost:9011, log in with GARAGE_ADMIN_TOKEN).
+api_bind_addr = "[::]:3903"
