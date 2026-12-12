@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Photo } from "@/lib/api";
-import { downloadUrl, imageUrl } from "@/lib/images";
+import { downloadUrl, imageUrl, srcSet } from "@/lib/images";
 import { ChevronLeft, ChevronRight, Close, Download } from "./icons";
 
 const SWIPE_DISTANCE = 40;
+/** The photo is at most the screen's width (less the arrow columns from sm up): phones pick the 1200px size. */
+const VIEWER_SIZES = "(max-width: 639px) 100vw, calc(100vw - 208px)";
 const PHONE_QUERY = "(max-width: 639px)";
 
 const roundButton =
@@ -75,7 +77,11 @@ export function PhotoViewer({
   useEffect(() => {
     if (total < 2) return;
     for (const neighbour of [photos[(index + 1) % total], photos[(index - 1 + total) % total]]) {
-      new Image().src = imageUrl(slug, neighbour.id, "display");
+      // The same srcset and sizes as the shown image, so the browser preloads the size it will use.
+      const preload = new Image();
+      preload.sizes = VIEWER_SIZES;
+      preload.srcset = srcSet(slug, neighbour, ["grid", "display"]);
+      preload.src = imageUrl(slug, neighbour.id, "display");
     }
   }, [index, photos, slug, total]);
 
@@ -165,10 +171,12 @@ export function PhotoViewer({
               backgroundColor: photo.dominantColor ?? "transparent",
             }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- served at 2048px by the API */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- the API generates the sizes (1200px and 2048px) */}
             <img
               key={photo.id}
               src={imageUrl(slug, photo.id, "display")}
+              srcSet={srcSet(slug, photo, ["grid", "display"])}
+              sizes={VIEWER_SIZES}
               alt={caption || `Photo ${index + 1} of ${total}`}
               width={photo.width}
               height={photo.height}

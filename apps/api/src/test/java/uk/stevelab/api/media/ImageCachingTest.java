@@ -27,7 +27,20 @@ class ImageCachingTest extends IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "max-age=900, public"))
                 .andExpect(header().string("ETag", "\"" + photo + "-display\""))
+                .andExpect(header().doesNotExist("X-Robots-Tag"))
                 .andExpect(content().bytes(STORED_BYTES));
+    }
+
+    @Test
+    void unlistedAndPrivateImagesAreNotIndexed() throws Exception {
+        Created unlisted = createCollection("Coast", "UNLISTED", false);
+        UUID photo = addPhoto(unlisted.id(), 0);
+        mvc.perform(get(image(unlisted, photo))).andExpect(header().string("X-Robots-Tag", "noindex"));
+
+        Created hidden = createCollection("Smith family", "PRIVATE", false);
+        UUID privatePhoto = addPhoto(hidden.id(), 0);
+        mvc.perform(get(image(hidden, privatePhoto)).cookie(unlock(hidden.slug())))
+                .andExpect(header().string("X-Robots-Tag", "noindex"));
     }
 
     @Test

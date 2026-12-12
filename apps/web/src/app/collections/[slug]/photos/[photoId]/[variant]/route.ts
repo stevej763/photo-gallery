@@ -39,6 +39,9 @@ export async function GET(
   const headers = new Headers({ "Cache-Control": apiResponse.headers.get("cache-control") ?? "private, no-store" });
   const etag = apiResponse.headers.get("etag");
   if (etag) headers.set("ETag", etag);
+  // The API marks images from unlisted and private collections noindex.
+  const robots = apiResponse.headers.get("x-robots-tag");
+  if (robots) headers.set("X-Robots-Tag", robots);
   if (apiResponse.status === 304) return new Response(null, { status: 304, headers });
   headers.set("Content-Type", apiResponse.headers.get("content-type") ?? "image/jpeg");
   return new Response(apiResponse.body, { headers });

@@ -42,7 +42,7 @@ public class PhotoReadService {
         CollectionService.AccessibleCollection collection = collectionService.requireAccessibleCollection(slug, accessToken);
         StoredVariant variant = findVariant(collection.id(), photoId, kind);
         return new StoredImage(photoId, kind, variant.objectKey(), variant.contentType(),
-                collection.visibility() == CollectionVisibility.PRIVATE);
+                collection.visibility() == CollectionVisibility.PRIVATE, collection.visibility() == CollectionVisibility.PUBLIC);
     }
 
     public byte[] bytes(StoredImage image) {

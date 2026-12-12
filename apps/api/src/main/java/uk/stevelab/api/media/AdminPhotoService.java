@@ -125,7 +125,7 @@ public class AdminPhotoService {
                 SELECT v.object_key, v.content_type FROM photo_variants v
                 WHERE v.photo_id = :id AND v.variant = CAST(:variant AS photo_variant_kind)
                 """).param("id", id).param("variant", variant.name()).query((resultSet, rowNumber) -> new StoredImage(
-                id, variant, resultSet.getString("object_key"), resultSet.getString("content_type"), true)).optional()
+                id, variant, resultSet.getString("object_key"), resultSet.getString("content_type"), true, false)).optional()
                 .orElseThrow(() -> new PhotoNotFoundException(id));
     }
 

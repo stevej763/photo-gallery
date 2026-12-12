@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { ArrowRight } from "@/components/icons";
@@ -6,8 +7,21 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { getPhotos, getPublicCollections, type Collection } from "@/lib/api";
 import { imageUrl, srcSet } from "@/lib/images";
+import { linkPreview } from "@/lib/metadata";
+import { SITE_NAME } from "@/lib/site";
 
 const FEATURED_PHOTO_COUNT = 7;
+const DESCRIPTION = "Photography by Steve.";
+
+/** The homepage's link preview shows the featured collection's cover. */
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  const featured = (await getPublicCollections()).find((collection) => collection.homepage);
+  return {
+    description: DESCRIPTION,
+    ...linkPreview({ title: SITE_NAME, description: DESCRIPTION, path: "/", slug: featured?.slug, cover: featured?.cover }),
+  };
+}
 
 export default async function Home() {
   // Always render per request. Without this, a build with no API reachable (as in Docker) finds no

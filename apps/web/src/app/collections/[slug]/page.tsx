@@ -10,6 +10,8 @@ import { PinGate } from "@/components/PinGate";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { accessCookieName, getCollection, getPhotos, getPublicCollections, type Collection } from "@/lib/api";
+import { linkPreview } from "@/lib/metadata";
+import { SITE_NAME } from "@/lib/site";
 
 type Params = Promise<{ slug: string }>;
 
@@ -21,12 +23,22 @@ async function load(slug: string) {
 }
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
-  const { collection } = await load((await params).slug);
-  const listed = !collection.locked && collection.visibility === "PUBLIC";
+  const { slug } = await params;
+  const { collection } = await load(slug);
+  const title = `${collection.title} / ${SITE_NAME}`;
+  const path = `/collections/${slug}`;
+  // Private collections: the title only, whoever asks (a link preview is fetched without the PIN cookie anyway).
+  if (collection.locked || collection.visibility === "PRIVATE") {
+    return { title, robots: { index: false, follow: false }, ...linkPreview({ title: collection.title, path }) };
+  }
+  const description = collection.description?.trim()
+    || `${collection.photoCount} ${collection.photoCount === 1 ? "photo" : "photos"}`;
   return {
-    title: `${collection.title} / Steve's Photos`,
-    // Unlisted and private collections are for the people they're shared with: keep them out of search.
-    robots: listed ? undefined : { index: false, follow: false },
+    title,
+    description,
+    // Unlisted collections are for the people they're shared with: keep them out of search.
+    robots: collection.visibility === "PUBLIC" ? undefined : { index: false, follow: false },
+    ...linkPreview({ title: collection.title, description, path, slug, cover: collection.cover }),
   };
 }
 
@@ -80,7 +92,7 @@ export default async function CollectionPage({
           </p>
           <h1 className="display text-[34px] leading-[1.1] sm:text-hero sm:leading-[1.05]">{collection.title}</h1>
           {collection.description && (
-            <p className="mt-2.5 max-w-[600px] text-body leading-[1.55] text-muted sm:mt-4 sm:text-lede sm:leading-[1.6]">
+            <p className="mt-2.5 max-w-[600px] whitespace-pre-line text-body leading-[1.55] text-muted sm:mt-4 sm:text-lede sm:leading-[1.6]">
               {collection.description}
             </p>
           )}
