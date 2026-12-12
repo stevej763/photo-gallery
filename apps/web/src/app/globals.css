@@ -1,160 +1,155 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens (design/tokens.css), as Tailwind theme variables so each one is also a utility:
+ * --color-muted is text-muted / bg-muted, --text-hero is text-hero, and so on. The dark theme below
+ * overrides the same variables, so every utility follows the active theme.
+ */
+@theme {
+  --color-bg: #FAFAF8;
+  --color-ink: #16150F;
+  --color-muted: #6B6A61;      /* 5.3:1 on bg */
+  --color-line: #E4E2DA;
+  --color-soft: #F1EFE9;       /* icon circles, quiet fills */
+  --color-field-border: #C9C6BC;
+  --color-field: #FFFFFF;
+  --color-accent: #B3401F;     /* links, primary buttons */
+  --color-on-accent: #FFFFFF;
+  --color-error: #A3301A;
+
+  /* Photo viewer (always dark). tokens.css calls these --viewer-*. */
+  --color-viewer-bg: #0C0B08;
+  --color-viewer-ink: #F2F0EA;
+  --color-viewer-muted: #A8A69D;
+  --color-viewer-caption: #C9C7BE;
+  --color-viewer-button: rgba(255, 255, 255, 0.08);
+  --color-viewer-button-hover: rgba(255, 255, 255, 0.16);
+
+  /* The font variables come from next/font in layout.tsx. */
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-ui: var(--font-space-grotesk), "Helvetica Neue", Arial, sans-serif;
+  --font-label: var(--font-plex-mono), monospace;
+
+  --text-hero: 64px;
+  --text-section: 40px;
+  --text-card-title: 22px;
+  --text-body: 15px;
+  --text-lede: 18px;
+  --text-small: 14px;
+
+  --radius-control: 8px;
+
+  /* The page's max width: from here the content stops growing. A named breakpoint, so Tailwind orders it after lg. */
+  --breakpoint-wide: 90rem;
+}
+
 :root {
-  --paper: #fafaf8;
-  --ink: #16150f;
-  --slate: #6b6a61;
-  --line: #e4e2da;
-  --accent: #b3401f;
+  --page-max: 1440px;
+  --page-pad: 40px;
+  --grid-gap: 12px;
+  --touch-min: 44px;
+  color-scheme: light dark;
+  /* The scrollbar's space stays reserved when the viewer locks scrolling, so the page doesn't jump. */
+  scrollbar-gutter: stable;
 }
 
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body {
-  margin: 0;
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-body), "Helvetica Neue", Arial, sans-serif;
-}
-a { color: inherit; text-decoration: none; }
-h1, h2 { font-family: var(--font-display), Georgia, serif; font-weight: 500; letter-spacing: -0.01em; margin: 0; }
-img { max-width: 100%; }
-button { font: inherit; color: inherit; }
-
-.eyebrow {
-  font-family: var(--font-mono), "Courier New", monospace;
-  font-size: .72rem; letter-spacing: .05em; text-transform: uppercase;
-  color: var(--slate); margin: 0 0 .75rem;
+@media (max-width: 639px) {
+  :root {
+    --page-pad: 16px;
+    --grid-gap: 8px;
+  }
 }
 
-/* ---- header ---- */
-.siteHeader {
-  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; row-gap: .6rem;
-  padding: 1.5rem 3vw;
-  font-size: .85rem;
-  border-bottom: 1px solid var(--line);
+/*
+ * Dark theme. It follows the system setting unless the visitor picked a theme with the header toggle,
+ * which sets data-theme on <html> (see ThemeToggle and the script in layout.tsx). The two blocks must match.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-bg: #121211;
+    --color-ink: #EDEBE4;
+    --color-muted: #A3A197;
+    --color-line: #2B2A26;
+    --color-soft: #1C1B19;
+    --color-field-border: #4A4842;
+    --color-field: #1C1B19;
+    --color-accent: #E58A63;
+    --color-on-accent: #121211;
+    --color-error: #F08A6E;
+    color-scheme: dark;
+  }
 }
-.wordmark { font-weight: 600; letter-spacing: .02em; }
-nav { display: flex; gap: 1.5rem; }
-nav a:hover, .siteHeader > a:last-child:hover { color: var(--accent); }
 
-/* ---- hero / intro ---- */
-.intro { max-width: 42rem; padding: 6vw 3vw 3rem; }
-h1 { font-size: clamp(2rem, 4vw, 2.9rem); line-height: 1.05; }
-.collectionDescription { max-width: 34rem; margin: 1rem 0 0; font-size: 1.05rem; line-height: 1.55; color: var(--slate); }
-.publicLink {
-  display: inline-block; margin-top: 1.5rem;
-  font-size: .85rem; color: var(--accent); border-bottom: 1px solid currentColor; padding-bottom: .1rem;
+:root[data-theme="dark"] {
+  --color-bg: #121211;
+  --color-ink: #EDEBE4;
+  --color-muted: #A3A197;
+  --color-line: #2B2A26;
+  --color-soft: #1C1B19;
+  --color-field-border: #4A4842;
+  --color-field: #1C1B19;
+  --color-accent: #E58A63;
+  --color-on-accent: #121211;
+  --color-error: #F08A6E;
+  color-scheme: dark;
 }
-.publicLink:hover { opacity: .75; }
 
-/* ---- footer ---- */
-footer { padding: 3rem 3vw 4rem; border-top: 1px solid var(--line); color: var(--slate); font-size: .85rem; }
-footer p { margin: 0 0 .35rem; }
-footer a { color: var(--accent); }
-footer a:hover { opacity: .75; }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
 
-/* ---- collection detail / tag intro ---- */
-.collectionPage { min-height: 100vh; }
-.collectionIntro { max-width: 42rem; padding: 5vw 3vw 2.5rem; }
-.collectionIntro h1 { font-size: clamp(1.9rem, 4vw, 3rem); }
-.collectionNote { margin-top: 1.5rem; color: var(--slate); font-size: .95rem; }
-.collectionLink:hover { color: var(--accent); }
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
 
-.browsePage { min-height: 100vh; }
-.browseIntro { max-width: 42rem; padding: 6vw 3vw 3rem; }
-.browseIntro h1 { font-size: clamp(2rem, 4vw, 2.9rem); }
+  body {
+    background: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--text-body);
+    -webkit-font-smoothing: antialiased;
+  }
 
-/* ---- photo grid ---- */
-.photoGrid {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem;
-  padding: 0 3vw 4rem;
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
 }
-.photoGridItem { display: block; padding: 0; border: none; background: none; cursor: zoom-in; width: 100%; text-align: left; }
-.photoGridItem img {
-  width: 100%; aspect-ratio: 1; object-fit: cover; display: block;
-  background: var(--line); transition: opacity .15s;
-}
-.photoGridItem:hover img, .photoGridItem:focus-visible img { opacity: .85; }
-.photoGridItem:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
-/* ---- lightbox ---- */
-.lightbox {
-  position: fixed; inset: 0; z-index: 100;
-  background: rgba(12, 11, 8, .96);
-  display: flex; align-items: center; justify-content: center;
-  padding: clamp(1rem, 5vw, 4rem);
-}
-.lightboxFigure { margin: 0; max-width: 100%; max-height: 100%; display: flex; flex-direction: column; align-items: center; gap: 1rem; }
-.lightboxImage { max-width: 100%; max-height: calc(100vh - 8rem); object-fit: contain; display: block; }
-.lightboxTags { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
-.lightboxClose {
-  position: absolute; top: 1.25rem; right: 1.5rem; border: none; background: none;
-  color: #fff; font-size: 2.25rem; line-height: 1; cursor: pointer; opacity: .8;
-}
-.lightboxClose:hover { opacity: 1; }
-.lightboxNav {
-  position: absolute; top: 50%; transform: translateY(-50%); border: none; background: none;
-  color: #fff; font-size: 3rem; line-height: 1; cursor: pointer; opacity: .7; padding: .5rem 1rem;
-}
-.lightboxNav:hover { opacity: 1; }
-.lightboxPrev { left: .25rem; }
-.lightboxNext { right: .25rem; }
+@layer components {
+  /* Small uppercase mono labels ("Selected work / 2026", "Collection · 24 photos"). */
+  .eyebrow {
+    font-family: var(--font-label);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
 
-.photoTag {
-  font-family: var(--font-mono), monospace; font-size: .68rem; text-transform: uppercase; letter-spacing: .04em;
-  color: #fff; border: 1px solid rgba(255,255,255,.4); padding: .25rem .6rem; border-radius: 999px;
-}
-.photoTag:hover { border-color: #fff; }
+  .display {
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: -0.01em;
+  }
 
-/* ---- collections browse index ---- */
-.collectionBrowseGrid {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5rem 1.5rem;
-  padding: 0 3vw 4rem;
-}
-.collectionBrowseCard { display: block; }
-.collectionBrowseImage {
-  width: 100%; aspect-ratio: 1; object-fit: cover; display: block;
-  background: var(--line); margin-bottom: .9rem; transition: opacity .15s;
-}
-.collectionBrowseCard:hover .collectionBrowseImage { opacity: .85; }
-.collectionBrowseCard h2 { font-size: 1.25rem; margin: 0 0 .3rem; }
-.collectionBrowseCard p:not(.collectionSlug) { color: var(--slate); font-size: .9rem; line-height: 1.4; margin: 0 0 .3rem; }
-.collectionSlug { font-family: var(--font-mono), monospace; font-size: .68rem; color: var(--slate); margin: 0 0 .2rem; }
-.collectionBrowseCard span { font-size: .75rem; color: var(--slate); }
+  /* Show one of two elements depending on the active theme (the toggle's sun and moon icons). */
+  .theme-when-dark {
+    display: none;
+  }
 
-/* ---- pin gate ---- */
-.pinGate { display: grid; gap: 1rem; width: min(100%, 20rem); margin-top: 1.5rem; font-size: .9rem; }
-.pinGate label { display: grid; gap: .5rem; color: var(--slate); }
-.pinGate input { border: 1px solid var(--line); background: transparent; padding: .7rem .8rem; font: inherit; color: var(--ink); }
-.pinGate input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.pinGate button {
-  width: fit-content; border: 1px solid var(--accent); background: var(--accent); color: #fff;
-  padding: .7rem 1.3rem; cursor: pointer; transition: opacity .15s;
+  /* Centred page column: 1440px max, 40px sides (16px on phones). */
+  .page {
+    max-width: var(--page-max);
+    margin-inline: auto;
+    padding-inline: var(--page-pad);
+  }
 }
-.pinGate button:hover { opacity: .85; }
-.pinGate button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.pinError { margin: 0; color: #a3301a; }
 
-/* ---- tags ---- */
-.tagCloud { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.5rem; }
-.tagCloudItem {
-  font-size: .85rem; border: 1px solid var(--line); border-radius: 999px; padding: .45rem 1rem;
-  transition: border-color .15s, color .15s;
+/* After the components layer so these win over .theme-when-* defaults. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-when-dark { display: inline; }
+  :root:not([data-theme="light"]) .theme-when-light { display: none; }
 }
-.tagCloudItem:hover, .tagCloudItem:focus-visible { border-color: var(--accent); color: var(--accent); }
-
-.tagGroup { padding: 0 3vw 1rem; }
-.tagGroup h2 { font-size: 1.4rem; padding: 0 0 1.25rem; }
-
-/* ---- responsive ---- */
-@media (max-width: 900px) {
-  .photoGrid, .collectionBrowseGrid { grid-template-columns: repeat(2, 1fr); }
-}
-@media (max-width: 620px) {
-  .siteHeader { padding: 1.25rem; }
-  .intro, .browseIntro, .collectionIntro, footer { padding-left: 1.25rem; padding-right: 1.25rem; }
-  .photoGrid, .collectionBrowseGrid { padding-left: 1.25rem; padding-right: 1.25rem; gap: .75rem; }
-  .tagGroup { padding-left: 1.25rem; padding-right: 1.25rem; }
-  .lightboxNav { font-size: 2.25rem; padding: .5rem; }
-}
+:root[data-theme="dark"] .theme-when-dark { display: inline; }
+:root[data-theme="dark"] .theme-when-light { display: none; }

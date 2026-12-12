@@ -1,146 +1,126 @@
+// Server-side client for the API's admin endpoints (HTTP Basic with the admin credentials). Only import it
+// from server components, server actions and route handlers, after checking the admin session.
+
+export type Visibility = "PUBLIC" | "UNLISTED" | "PRIVATE";
+
+export type CoverPhoto = { id: string; width: number; height: number; dominantColor: string | null };
+
 export type Collection = {
   id: string;
   slug: string;
   title: string;
   description: string | null;
-  visibility: "PUBLIC" | "UNLISTED" | "PRIVATE";
+  visibility: Visibility;
   passwordProtected: boolean;
   photoCount: number;
   homepage: boolean;
+  allowDownloads: boolean;
+  /** The chosen cover, or else the first photo; null when there are no photos. */
+  cover: CoverPhoto | null;
   createdAt: string;
 };
 
-export type AdminPhoto = {
+/** A photo in the collection editor. width/height are the display image's; original* describe the upload. */
+export type Photo = {
   id: string;
-  collectionId: string;
-  collectionTitle: string;
-  collectionSlug: string;
-  title: string | null;
-  description: string | null;
+  caption: string | null;
   width: number;
   height: number;
-  tags: Tag[];
-};
-
-export type Tag = {
-  id: string;
-  slug: string;
-  label: string;
+  originalWidth: number;
+  originalHeight: number;
+  originalFilename: string | null;
+  dominantColor: string | null;
+  sortOrder: number;
   createdAt: string;
 };
 
-export type TagWithCount = Tag & { photoCount: number };
+export type CollectionInput = {
+  title: string;
+  description?: string | null;
+  visibility: Visibility;
+  accessPin?: string;
+  homepage?: boolean;
+  allowDownloads?: boolean;
+};
 
-function adminHeaders() {
+/** An error the API explained: its message is safe to show to the admin. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+export function adminHeaders(): Record<string, string> {
   const username = process.env.ADMIN_USERNAME ?? "admin";
   const password = process.env.ADMIN_PASSWORD ?? "admin";
   return { Authorization: `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}` };
 }
 
-function apiUrl(path: string) {
+export function apiUrl(path: string) {
   return `${process.env.API_INTERNAL_BASE_URL ?? "http://localhost:8081"}${path}`;
 }
 
-export async function getCollections() {
-  const response = await fetch(apiUrl("/api/v1/admin/collections"), { headers: adminHeaders(), cache: "no-store" });
-  if (!response.ok) throw new Error("Unable to load collections.");
-  return response.json() as Promise<Collection[]>;
-}
-
-export async function getPhotos() {
-  const response = await fetch(apiUrl("/api/v1/admin/photos"), { headers: adminHeaders(), cache: "no-store" });
-  if (!response.ok) throw new Error("Unable to load photos.");
-  return response.json() as Promise<AdminPhoto[]>;
-}
-
-
-export async function updatePhoto(id: string, input: { collectionId: string; title: string; description: string; tagIds: string[] }) {
-  const response = await fetch(apiUrl(`/api/v1/admin/photos/${id}`), {
-    method: "PUT",
-    headers: { ...adminHeaders(), "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+async function request(path: string, init: RequestInit & { json?: unknown } = {}, fallback = "The request failed.") {
+  const { json, ...rest } = init;
+  const response = await fetch(apiUrl(path), {
+    cache: "no-store",
+    ...rest,
+    headers: { ...adminHeaders(), ...(json === undefined ? {} : { "Content-Type": "application/json" }), ...rest.headers },
+    body: json === undefined ? rest.body : JSON.stringify(json),
   });
-  if (!response.ok) throw new Error("Unable to update photo metadata.");
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { message?: string } | null;
+    throw new ApiError(body?.message ?? fallback, response.status);
+  }
+  return response;
 }
 
-export async function listAdminTags(): Promise<TagWithCount[]> {
-  const response = await fetch(apiUrl("/api/v1/admin/tags"), { headers: adminHeaders(), cache: "no-store" });
-  if (!response.ok) throw new Error("Unable to load tags.");
-  return response.json() as Promise<TagWithCount[]>;
+export async function getCollections(): Promise<Collection[]> {
+  return (await request("/api/v1/admin/collections", {}, "Unable to load collections.")).json();
 }
 
-export async function createTag(label: string): Promise<Tag> {
-  const response = await fetch(apiUrl("/api/v1/admin/tags"), {
-    method: "POST",
-    headers: { ...adminHeaders(), "Content-Type": "application/json" },
-    body: JSON.stringify({ label }),
-  });
-  if (response.status === 409) throw new Error("conflict");
-  if (!response.ok) throw new Error("Unable to create tag.");
-  return response.json() as Promise<Tag>;
+/** null when there is no such collection. */
+export async function getCollection(id: string): Promise<Collection | null> {
+  try {
+    return await (await request(`/api/v1/admin/collections/${encodeURIComponent(id)}`)).json();
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 400)) return null;
+    throw error;
+  }
 }
 
-export async function updateTag(id: string, label: string): Promise<Tag> {
-  const response = await fetch(apiUrl(`/api/v1/admin/tags/${id}`), {
-    method: "PUT",
-    headers: { ...adminHeaders(), "Content-Type": "application/json" },
-    body: JSON.stringify({ label }),
-  });
-  if (!response.ok) throw new Error("Unable to update tag.");
-  return response.json() as Promise<Tag>;
+export async function getCollectionPhotos(id: string): Promise<Photo[]> {
+  return (await request(`/api/v1/admin/collections/${encodeURIComponent(id)}/photos`, {}, "Unable to load photos.")).json();
 }
 
-export async function deleteTag(id: string): Promise<void> {
-  const response = await fetch(apiUrl(`/api/v1/admin/tags/${id}`), {
-    method: "DELETE",
-    headers: adminHeaders(),
-  });
-  if (!response.ok) throw new Error("Unable to delete tag.");
+export async function createCollection(input: CollectionInput): Promise<Collection> {
+  return (await request("/api/v1/admin/collections", { method: "POST", json: input }, "Unable to create the collection.")).json();
 }
 
-export async function createCollection(input: { slug: string; title: string; description?: string; visibility: string; accessPin?: string; homepage?: boolean }) {
-  const response = await fetch(apiUrl("/api/v1/admin/collections"), {
-    method: "POST",
-    headers: { ...adminHeaders(), "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  if (!response.ok) throw new Error("Unable to create collection. Check the slug and PIN.");
-}
-
-export async function updateCollection(id: string, input: { slug: string; title: string; description?: string; visibility: string; accessPin?: string; homepage?: boolean }) {
-  const response = await fetch(apiUrl(`/api/v1/admin/collections/${id}`), {
-    method: "PUT",
-    headers: { ...adminHeaders(), "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  if (!response.ok) throw new Error("Unable to update collection.");
-}
-
-async function apiErrorMessage(response: Response, fallback: string) {
-  const body = await response.json().catch(() => null) as { message?: string } | null;
-  return body?.message ?? fallback;
+export async function updateCollection(id: string, input: CollectionInput): Promise<Collection> {
+  return (await request(`/api/v1/admin/collections/${encodeURIComponent(id)}`, { method: "PUT", json: input }, "Unable to save the collection.")).json();
 }
 
 export async function deleteCollection(id: string): Promise<void> {
-  const response = await fetch(apiUrl(`/api/v1/admin/collections/${id}`), { method: "DELETE", headers: adminHeaders() });
-  if (!response.ok) throw new Error(await apiErrorMessage(response, "Unable to delete collection."));
+  await request(`/api/v1/admin/collections/${encodeURIComponent(id)}`, { method: "DELETE" }, "Unable to delete the collection.");
+}
+
+export async function setCover(collectionId: string, photoId: string | null): Promise<void> {
+  await request(`/api/v1/admin/collections/${encodeURIComponent(collectionId)}/cover`, { method: "PUT", json: { photoId } }, "Unable to set the cover.");
+}
+
+export async function reorderPhotos(collectionId: string, photoIds: string[]): Promise<void> {
+  await request(`/api/v1/admin/collections/${encodeURIComponent(collectionId)}/photos/order`, { method: "PUT", json: { photoIds } }, "Unable to save the order.");
+}
+
+export async function movePhotos(photoIds: string[], collectionId: string): Promise<void> {
+  await request("/api/v1/admin/photos/move", { method: "POST", json: { photoIds, collectionId } }, "Unable to move the photos.");
+}
+
+export async function updateCaption(photoId: string, caption: string): Promise<void> {
+  await request(`/api/v1/admin/photos/${encodeURIComponent(photoId)}/caption`, { method: "PUT", json: { caption } }, "Unable to save the caption.");
 }
 
 export async function deletePhoto(id: string): Promise<void> {
-  const response = await fetch(apiUrl(`/api/v1/admin/photos/${id}`), { method: "DELETE", headers: adminHeaders() });
-  if (!response.ok) throw new Error(await apiErrorMessage(response, "Unable to delete photo."));
-}
-
-export async function uploadPhoto(collectionId: string, file: File) {
-  const formData = new FormData();
-  formData.set("file", file);
-  const response = await fetch(apiUrl(`/api/v1/admin/collections/${collectionId}/photos`), {
-    method: "POST",
-    headers: adminHeaders(),
-    body: formData,
-  });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null) as { message?: string } | null;
-    throw new Error(body?.message ?? "Unable to upload the image.");
-  }
+  await request(`/api/v1/admin/photos/${encodeURIComponent(id)}`, { method: "DELETE" }, "Unable to delete the photo.");
 }

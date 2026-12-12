@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New collection dialog | mockup</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400&amp;family=Space+Grotesk:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#16150F}a:hover{color:#B3401F}
+*{box-sizing:border-box}
+@media (max-width: 700px){ .jrow{flex-wrap:wrap !important} .jrow > a{flex-basis:40% !important} .wrapcol{flex-direction:column !important;align-items:flex-start !important} }
+
+</style>
+</head>
+<body>
+<div style="width: 520px; height: 700px; padding: 0; background: #FFFFFF; color: #16150F; font-family: 'Space Grotesk', sans-serif">
+<form style="padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; align-items: center; justify-content: space-between"><h1 style="margin: 0; font-size: 22px; font-weight: 600">New collection</h1><a href="admin-collections.html" aria-label="Close" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 8px; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; text-decoration: none; border: 0; background: none; color: #16150F; padding: 0 12px; width: 44px; padding: 0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></a></div>
+<div><label for="nt" style="display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px">Title</label><input id="nt" style="width: 100%; min-height: 44px; border: 1px solid #C9C6BC; border-radius: 8px; background: #FFFFFF; padding: 10px 12px; font: inherit; font-size: 15px; color: #16150F"><p style="margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: #6B6A61">The web address is made from the title.</p></div>
+<fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px"><legend style="display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px; padding: 0">Who can see it</legend><label style="display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 8px; border: 1px solid #E4E2DA; cursor: pointer">
+<input type="radio" name="v" value="PUBLIC"  style="margin: 3px 0 0; accent-color: #B3401F; width: 18px; height: 18px">
+<span><span style="display: block; font-size: 15px; font-weight: 500">Public</span><span style="display: block; font-size: 13px; color: #6B6A61; margin-top: 2px">Listed on your site for everyone</span></span>
+</label><label style="display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 8px; border: 1px solid #E4E2DA; cursor: pointer">
+<input type="radio" name="v" value="UNLISTED"  style="margin: 3px 0 0; accent-color: #B3401F; width: 18px; height: 18px">
+<span><span style="display: block; font-size: 15px; font-weight: 500">Unlisted</span><span style="display: block; font-size: 13px; color: #6B6A61; margin-top: 2px">Anyone with the link, not listed</span></span>
+</label><label style="display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 8px; border: 2px solid #B3401F; cursor: pointer">
+<input type="radio" name="v" value="PRIVATE" checked style="margin: 3px 0 0; accent-color: #B3401F; width: 18px; height: 18px">
+<span><span style="display: block; font-size: 15px; font-weight: 500">Private</span><span style="display: block; font-size: 13px; color: #6B6A61; margin-top: 2px">Link plus a PIN: for clients, family and friends</span></span>
+</label></fieldset>
+<div><label for="np" style="display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px">PIN</label><input id="np" type="password" inputmode="numeric" style="width: 100%; min-height: 44px; border: 1px solid #C9C6BC; border-radius: 8px; background: #FFFFFF; padding: 10px 12px; font: inherit; font-size: 15px; color: #16150F"><p style="margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: #6B6A61">At least 4 digits. You can change it later.</p></div>
+<div style="display: flex; justify-content: flex-end; gap: 8px"><a href="admin-collections.html" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 8px; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; text-decoration: none; border: 1px solid #C9C6BC; background: #FFFFFF; color: #16150F">Cancel</a><a href="admin-editor.html" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 8px; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; text-decoration: none; border: 0; background: #B3401F; color: #FFFFFF">Create and add photos</a></div>
+</form>
+</div>
+</body>
+</html>

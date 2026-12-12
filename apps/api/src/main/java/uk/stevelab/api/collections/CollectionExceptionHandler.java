@@ -29,6 +29,11 @@ public class CollectionExceptionHandler {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(Map.of("message", exception.getMessage()));
     }
 
+    @ExceptionHandler(DownloadsNotAllowedException.class)
+    ResponseEntity<Map<String, String>> handleDownloadsNotAllowed(DownloadsNotAllowedException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", exception.getMessage()));
+    }
+
     @ExceptionHandler(CollectionAccessDeniedException.class)
     ResponseEntity<Map<String, String>> handleAccessDenied(CollectionAccessDeniedException exception) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", exception.getMessage()));

@@ -16,6 +16,11 @@ public class MediaExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", exception.getMessage()));
     }
 
+    @ExceptionHandler(PhotoOrderConflictException.class)
+    ResponseEntity<Map<String, String>> handleOrderConflict(PhotoOrderConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", exception.getMessage()));
+    }
+
     @ExceptionHandler(S3Exception.class)
     ResponseEntity<Map<String, String>> handleStorageFailure(S3Exception exception) {
         if (exception.statusCode() == 507) {

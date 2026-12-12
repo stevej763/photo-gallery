@@ -1,18 +1,12 @@
 package uk.stevelab.api.media;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 import uk.stevelab.api.collections.CollectionService;
-import uk.stevelab.api.tags.TagResponse;
 
 @Service
 public class PhotoReadService {
@@ -28,73 +22,62 @@ public class PhotoReadService {
 
     public List<CollectionPhotoResponse> list(String slug, String accessToken) {
         UUID collectionId = collectionService.requireAccessibleCollectionId(slug, accessToken);
-        List<PhotoTagRow> rows = jdbcClient.sql("""
-                SELECT photos.id, variants.width, variants.height,
-                       t.id AS tag_id, t.slug AS tag_slug, t.label AS tag_label, t.created_at AS tag_created_at
+        return jdbcClient.sql("""
+                SELECT photos.id, photos.caption, photos.dominant_color, variants.width, variants.height
                 FROM photos
                 JOIN photo_variants variants ON variants.photo_id = photos.id AND variants.variant = CAST('DISPLAY' AS photo_variant_kind)
-                LEFT JOIN photo_tags pt ON pt.photo_id = photos.id
-                LEFT JOIN tags t ON t.id = pt.tag_id
                 WHERE photos.collection_id = :collectionId
-                ORDER BY photos.sort_order, photos.created_at, t.label
-                """).param("collectionId", collectionId).query(this::mapPhotoTagRow).list();
-        return aggregatePhotos(rows);
-    }
-
-    public PhotoContent getDisplay(String slug, UUID photoId, String accessToken) {
-        UUID collectionId = collectionService.requireAccessibleCollectionId(slug, accessToken);
-        return jdbcClient.sql("""
-                SELECT variants.object_key, variants.content_type
-                FROM photos
-                JOIN photo_variants variants ON variants.photo_id = photos.id AND variants.variant = CAST('DISPLAY' AS photo_variant_kind)
-                WHERE photos.id = :photoId AND photos.collection_id = :collectionId
-                """).param("photoId", photoId).param("collectionId", collectionId).query((resultSet, rowNumber) -> new StoredVariant(
-                resultSet.getString("object_key"), resultSet.getString("content_type"))).optional()
-                .map(variant -> new PhotoContent(variant.contentType(), mediaStorageService.get(variant.objectKey())))
-                .orElseThrow(() -> new PhotoNotFoundException(photoId));
-    }
-
-    public PhotoContent getThumbnail(String slug, UUID photoId, String accessToken) {
-        UUID collectionId = collectionService.requireAccessibleCollectionId(slug, accessToken);
-        return jdbcClient.sql("""
-                SELECT variants.object_key, variants.content_type
-                FROM photos
-                JOIN photo_variants variants ON variants.photo_id = photos.id AND variants.variant = CAST('THUMBNAIL' AS photo_variant_kind)
-                WHERE photos.id = :photoId AND photos.collection_id = :collectionId
-                """).param("photoId", photoId).param("collectionId", collectionId).query((resultSet, rowNumber) -> new StoredVariant(
-                resultSet.getString("object_key"), resultSet.getString("content_type"))).optional()
-                .map(variant -> new PhotoContent(variant.contentType(), mediaStorageService.get(variant.objectKey())))
-                .orElseThrow(() -> new PhotoNotFoundException(photoId));
-    }
-
-    private List<CollectionPhotoResponse> aggregatePhotos(List<PhotoTagRow> rows) {
-        Map<UUID, CollectionPhotoResponse> photosById = new LinkedHashMap<>();
-        for (PhotoTagRow row : rows) {
-            if (!photosById.containsKey(row.id())) {
-                List<TagResponse> tags = new ArrayList<>();
-                if (row.tag() != null) tags.add(row.tag());
-                photosById.put(row.id(), new CollectionPhotoResponse(row.id(), row.width(), row.height(), tags));
-            } else if (row.tag() != null) {
-                photosById.get(row.id()).tags().add(row.tag());
-            }
-        }
-        return new ArrayList<>(photosById.values());
-    }
-
-    private PhotoTagRow mapPhotoTagRow(ResultSet resultSet, int rowNumber) throws SQLException {
-        return new PhotoTagRow(
+                ORDER BY photos.sort_order, photos.created_at
+                """).param("collectionId", collectionId).query((resultSet, rowNumber) -> new CollectionPhotoResponse(
                 resultSet.getObject("id", UUID.class),
                 resultSet.getInt("width"),
                 resultSet.getInt("height"),
-                TagResponse.fromResultSet(resultSet));
+                resultSet.getString("caption"),
+                resultSet.getString("dominant_color"))).list();
+    }
+
+    /** One of the viewable variants (thumbnail, grid-small, grid, display). */
+    public PhotoContent getImage(String slug, UUID photoId, PhotoVariantKind kind, String accessToken) {
+        UUID collectionId = collectionService.requireAccessibleCollectionId(slug, accessToken);
+        StoredVariant variant = findVariant(collectionId, photoId, kind);
+        return new PhotoContent(variant.contentType(), mediaStorageService.get(variant.objectKey()));
+    }
+
+    /** The DOWNLOAD variant, only when the collection allows downloads and the visitor has access. */
+    public DownloadContent getDownload(String slug, UUID photoId, String accessToken) {
+        UUID collectionId = collectionService.requireDownloadableCollectionId(slug, accessToken);
+        StoredVariant variant = findVariant(collectionId, photoId, PhotoVariantKind.DOWNLOAD);
+        return new DownloadContent(variant.contentType(), mediaStorageService.get(variant.objectKey()),
+                downloadFilename(variant.originalFilename()));
+    }
+
+    /** "IMG_2041.HEIC.png" becomes "IMG_2041.HEIC.jpg": the download is always a JPEG. */
+    static String downloadFilename(String originalFilename) {
+        String name = originalFilename == null || originalFilename.isBlank() ? "photo" : originalFilename;
+        int dot = name.lastIndexOf('.');
+        return (dot > 0 ? name.substring(0, dot) : name) + ".jpg";
+    }
+
+    private StoredVariant findVariant(UUID collectionId, UUID photoId, PhotoVariantKind kind) {
+        return jdbcClient.sql("""
+                SELECT variants.object_key, variants.content_type, variants.original_filename
+                FROM photos
+                JOIN photo_variants variants ON variants.photo_id = photos.id AND variants.variant = CAST(:variant AS photo_variant_kind)
+                WHERE photos.id = :photoId AND photos.collection_id = :collectionId
+                """).param("photoId", photoId).param("collectionId", collectionId).param("variant", kind.name())
+                .query((resultSet, rowNumber) -> new StoredVariant(resultSet.getString("object_key"),
+                        resultSet.getString("content_type"), resultSet.getString("original_filename")))
+                .optional()
+                .orElseThrow(() -> new PhotoNotFoundException(photoId));
     }
 
     public record PhotoContent(String contentType, byte[] bytes) {
     }
 
-    private record StoredVariant(String objectKey, String contentType) {
+    public record DownloadContent(String contentType, byte[] bytes, String filename) {
     }
 
-    private record PhotoTagRow(UUID id, int width, int height, TagResponse tag) {
+    private record StoredVariant(String objectKey, String contentType, String originalFilename) {
     }
+
 }

@@ -1,18 +1,21 @@
 package uk.stevelab.api.media;
 
 import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import uk.stevelab.api.tags.TagResponse;
+import uk.stevelab.api.collections.CollectionNotFoundException;
 
 @Service
 public class AdminPhotoService {
@@ -24,49 +27,102 @@ public class AdminPhotoService {
         this.mediaStorageService = mediaStorageService;
     }
 
-    public List<AdminPhotoResponse> list() {
-        List<PhotoTagRow> rows = jdbcClient.sql("""
-                SELECT p.id, p.collection_id, c.title AS collection_title, c.slug AS collection_slug,
-                       p.title, p.caption, v.width, v.height,
-                       t.id AS tag_id, t.slug AS tag_slug, t.label AS tag_label, t.created_at AS tag_created_at
+    /** One collection's photos in display order, for the collection editor. */
+    public List<AdminCollectionPhotoResponse> listForCollection(UUID collectionId) {
+        requireCollection(collectionId, false);
+        return jdbcClient.sql("""
+                SELECT p.id, p.caption, p.dominant_color, p.sort_order, p.created_at,
+                       d.width, d.height, o.width AS original_width, o.height AS original_height, o.original_filename
                 FROM photos p
-                JOIN collections c ON c.id = p.collection_id
-                JOIN photo_variants v ON v.photo_id = p.id AND v.variant = CAST('THUMBNAIL' AS photo_variant_kind)
-                LEFT JOIN photo_tags pt ON pt.photo_id = p.id
-                LEFT JOIN tags t ON t.id = pt.tag_id
-                ORDER BY c.title, p.sort_order, p.created_at, t.label
-                """).query(this::mapRow).list();
-        return aggregatePhotos(rows);
+                JOIN photo_variants d ON d.photo_id = p.id AND d.variant = CAST('DISPLAY' AS photo_variant_kind)
+                JOIN photo_variants o ON o.photo_id = p.id AND o.variant = CAST('ORIGINAL' AS photo_variant_kind)
+                WHERE p.collection_id = :collectionId
+                ORDER BY p.sort_order, p.created_at
+                """).param("collectionId", collectionId).query((resultSet, rowNumber) -> new AdminCollectionPhotoResponse(
+                resultSet.getObject("id", UUID.class),
+                resultSet.getString("caption"),
+                resultSet.getInt("width"),
+                resultSet.getInt("height"),
+                resultSet.getInt("original_width"),
+                resultSet.getInt("original_height"),
+                resultSet.getString("original_filename"),
+                resultSet.getString("dominant_color"),
+                resultSet.getInt("sort_order"),
+                resultSet.getObject("created_at", OffsetDateTime.class))).list();
     }
 
     @Transactional
-    public void update(UUID id, PhotoMetadataRequest request) {
-        int updated = jdbcClient.sql("""
-                UPDATE photos SET collection_id = :collectionId, title = :title, caption = :description, updated_at = CURRENT_TIMESTAMP
-                WHERE id = :id
-                """)
-                .param("id", id)
-                .param("collectionId", request.collectionId())
-                .param("title", blankToNull(request.title()))
-                .param("description", blankToNull(request.description()))
-                .update();
+    public void updateCaption(UUID id, String caption) {
+        int updated = jdbcClient.sql("UPDATE photos SET caption = :caption, updated_at = CURRENT_TIMESTAMP WHERE id = :id")
+                .param("id", id).param("caption", blankToNull(caption)).update();
         if (updated == 0) throw new PhotoNotFoundException(id);
+    }
 
-        jdbcClient.sql("DELETE FROM photo_tags WHERE photo_id = :photoId").param("photoId", id).update();
-        List<UUID> tagIds = request.tagIds() != null ? request.tagIds() : List.of();
-        for (UUID tagId : tagIds) {
-            jdbcClient.sql("INSERT INTO photo_tags (photo_id, tag_id) VALUES (:photoId, :tagId)")
-                    .param("photoId", id)
-                    .param("tagId", tagId)
-                    .update();
+    /**
+     * Rewrites sort_order to match photoIds, which must list every photo in the collection exactly once.
+     * A list that no longer matches (a photo was added, moved or deleted meanwhile) is rejected with a conflict.
+     */
+    @Transactional
+    public void reorder(UUID collectionId, List<UUID> photoIds) {
+        requireCollection(collectionId, true);
+        Set<UUID> requested = new HashSet<>(photoIds);
+        if (requested.size() != photoIds.size()) {
+            throw new IllegalArgumentException("Each photo can appear only once in the order.");
+        }
+        Set<UUID> current = new HashSet<>(jdbcClient.sql("SELECT id FROM photos WHERE collection_id = :collectionId")
+                .param("collectionId", collectionId).query(UUID.class).list());
+        if (!current.equals(requested)) {
+            throw new PhotoOrderConflictException();
+        }
+        if (photoIds.isEmpty()) return;
+        List<Object[]> positions = new ArrayList<>();
+        for (int index = 0; index < photoIds.size(); index++) {
+            positions.add(new Object[] { photoIds.get(index), index });
+        }
+        jdbcClient.sql("""
+                UPDATE photos p SET sort_order = positions.sort_order, updated_at = CURRENT_TIMESTAMP
+                FROM (VALUES :positions) AS positions(id, sort_order)
+                WHERE p.id = positions.id
+                """).param("positions", positions).update();
+    }
+
+    /**
+     * Moves photos to the end of another collection, in the order given. A photo that was a collection's
+     * chosen cover stops being its cover. Photos already in the target are left where they are.
+     */
+    @Transactional
+    public void move(List<UUID> photoIds, UUID targetCollectionId) {
+        requireCollection(targetCollectionId, true);
+        List<UUID> ids = new ArrayList<>(new LinkedHashSet<>(photoIds));
+        Map<UUID, UUID> collectionByPhoto = new LinkedHashMap<>();
+        jdbcClient.sql("SELECT id, collection_id FROM photos WHERE id IN (:ids) FOR UPDATE")
+                .param("ids", ids)
+                .query((ResultSet resultSet) -> {
+                    collectionByPhoto.put(resultSet.getObject("id", UUID.class), resultSet.getObject("collection_id", UUID.class));
+                });
+        for (UUID id : ids) {
+            if (!collectionByPhoto.containsKey(id)) throw new PhotoNotFoundException(id);
+        }
+        List<UUID> moving = ids.stream().filter(id -> !collectionByPhoto.get(id).equals(targetCollectionId)).toList();
+        if (moving.isEmpty()) return;
+
+        int next = jdbcClient.sql("SELECT COALESCE(MAX(sort_order) + 1, 0) FROM photos WHERE collection_id = :collectionId")
+                .param("collectionId", targetCollectionId).query(Integer.class).single();
+        jdbcClient.sql("UPDATE collections SET cover_photo_id = NULL WHERE cover_photo_id IN (:ids)")
+                .param("ids", moving).update();
+        for (UUID id : moving) {
+            jdbcClient.sql("""
+                    UPDATE photos SET collection_id = :collectionId, sort_order = :sortOrder, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = :id
+                    """).param("id", id).param("collectionId", targetCollectionId).param("sortOrder", next++).update();
         }
     }
 
-    public PhotoReadService.PhotoContent image(UUID id, String variant) {
+    public PhotoReadService.PhotoContent image(UUID id, PhotoVariantKind variant) {
         return jdbcClient.sql("""
                 SELECT v.object_key, v.content_type FROM photo_variants v
                 WHERE v.photo_id = :id AND v.variant = CAST(:variant AS photo_variant_kind)
-                """).param("id", id).param("variant", variant).query((resultSet, rowNumber) -> new StoredVariant(
+                """).param("id", id).param("variant", variant.name()).query((resultSet, rowNumber) -> new StoredVariant(
                 resultSet.getString("object_key"), resultSet.getString("content_type"))).optional()
                 .map(storedVariant -> new PhotoReadService.PhotoContent(storedVariant.contentType(), mediaStorageService.get(storedVariant.objectKey())))
                 .orElseThrow(() -> new PhotoNotFoundException(id));
@@ -81,40 +137,15 @@ public class AdminPhotoService {
         mediaStorageService.deleteAfterCommit(objectKeys);
     }
 
-    private List<AdminPhotoResponse> aggregatePhotos(List<PhotoTagRow> rows) {
-        Map<UUID, AdminPhotoResponse> photosById = new LinkedHashMap<>();
-        for (PhotoTagRow row : rows) {
-            if (!photosById.containsKey(row.id())) {
-                List<TagResponse> tags = new ArrayList<>();
-                if (row.tag() != null) tags.add(row.tag());
-                photosById.put(row.id(), new AdminPhotoResponse(row.id(), row.collectionId(), row.collectionTitle(),
-                        row.collectionSlug(), row.title(), row.caption(), row.width(), row.height(), tags));
-            } else if (row.tag() != null) {
-                photosById.get(row.id()).tags().add(row.tag());
-            }
-        }
-        return new ArrayList<>(photosById.values());
-    }
-
-    private PhotoTagRow mapRow(ResultSet resultSet, int rowNumber) throws SQLException {
-        return new PhotoTagRow(
-                resultSet.getObject("id", UUID.class),
-                resultSet.getObject("collection_id", UUID.class),
-                resultSet.getString("collection_title"),
-                resultSet.getString("collection_slug"),
-                resultSet.getString("title"),
-                resultSet.getString("caption"),
-                resultSet.getInt("width"),
-                resultSet.getInt("height"),
-                TagResponse.fromResultSet(resultSet));
+    /** lock: hold the collection row until commit, so uploads, reorders and moves into it don't interleave. */
+    private void requireCollection(UUID collectionId, boolean lock) {
+        boolean exists = jdbcClient.sql("SELECT id FROM collections WHERE id = :id" + (lock ? " FOR UPDATE" : ""))
+                .param("id", collectionId).query(UUID.class).optional().isPresent();
+        if (!exists) throw new CollectionNotFoundException(collectionId);
     }
 
     private String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
-    }
-
-    private record PhotoTagRow(UUID id, UUID collectionId, String collectionTitle, String collectionSlug,
-                               String title, String caption, int width, int height, TagResponse tag) {
     }
 
     private record StoredVariant(String objectKey, String contentType) {

@@ -1,6 +1,39 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { isAuthenticated } from "@/lib/session";
 import { loginAction } from "../actions";
 
+export const metadata: Metadata = { title: "Sign in / Steve's Photos admin" };
+
+const ERRORS: Record<string, string> = {
+  "rate-limited": "Too many failed attempts. Try again in 15 minutes.",
+  invalid: "The username or password was not accepted.",
+};
+
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  if (await isAuthenticated()) redirect("/collections");
   const { error } = await searchParams;
-  return <main className="login"><form action={loginAction}><p className="eyebrow">Steve's Photos / editorial access</p><h1>Sign in</h1><label>Username<input name="username" autoComplete="username" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" required /></label>{error && <p className="formError">{error === "rate-limited" ? "Too many failed attempts. Try again in 15 minutes." : "The credentials were not accepted."}</p>}<button type="submit">Enter workspace</button></form></main>;
+  const message = error ? (ERRORS[error] ?? ERRORS.invalid) : null;
+
+  return (
+    <main className="flex min-h-screen items-center justify-center px-4 py-12">
+      <form action={loginAction} className="card flex w-full max-w-[400px] flex-col gap-5 p-8">
+        <div className="flex items-center gap-2.5">
+          <span className="font-display text-xl tracking-[-0.01em]">Steve&rsquo;s Photos</span>
+          <span className="rounded-md bg-badge-neutral px-2 py-[3px] text-xs font-medium text-badge-neutral-ink">Admin</span>
+        </div>
+        <h1 className="text-2xl font-semibold">Sign in</h1>
+        <div>
+          <label htmlFor="username" className="field-label">Username</label>
+          <input id="username" name="username" autoComplete="username" required className="field" />
+        </div>
+        <div>
+          <label htmlFor="password" className="field-label">Password</label>
+          <input id="password" name="password" type="password" autoComplete="current-password" required className="field" />
+        </div>
+        {message && <p role="alert" className="text-sm text-danger">{message}</p>}
+        <button type="submit" className="btn btn-primary">Sign in</button>
+      </form>
+    </main>
+  );
 }

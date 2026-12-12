@@ -1,7 +1,8 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 CREATE TYPE collection_visibility AS ENUM ('PUBLIC', 'UNLISTED', 'PRIVATE');
-CREATE TYPE photo_variant_kind AS ENUM ('ORIGINAL', 'THUMBNAIL', 'DISPLAY', 'DOWNLOAD');
+-- Long edge: THUMBNAIL 480, GRID_SMALL 600, GRID 1200, DISPLAY 2048, DOWNLOAD 3840. ORIGINAL is the upload as sent.
+CREATE TYPE photo_variant_kind AS ENUM ('ORIGINAL', 'THUMBNAIL', 'GRID_SMALL', 'GRID', 'DISPLAY', 'DOWNLOAD');
 CREATE TYPE entitlement_status AS ENUM ('PENDING', 'GRANTED', 'REVOKED');
 
 CREATE TABLE collections (
@@ -12,6 +13,8 @@ CREATE TABLE collections (
     visibility collection_visibility NOT NULL DEFAULT 'PRIVATE',
     access_pin_hash VARCHAR(255),
     cover_photo_id UUID,
+    is_homepage BOOLEAN NOT NULL DEFAULT FALSE,
+    allow_downloads BOOLEAN NOT NULL DEFAULT FALSE,
     published_at TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -23,8 +26,8 @@ CREATE TABLE collections (
 CREATE TABLE photos (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     collection_id UUID NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
-    title VARCHAR(255),
     caption TEXT,
+    dominant_color VARCHAR(7),
     taken_at TIMESTAMP WITH TIME ZONE,
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -84,4 +87,5 @@ CREATE TABLE download_entitlements (
 CREATE INDEX photos_collection_sort_idx ON photos (collection_id, sort_order, created_at);
 CREATE INDEX photo_tags_tag_idx ON photo_tags (tag_id, photo_id);
 CREATE INDEX collections_visibility_published_idx ON collections (visibility, published_at DESC);
+CREATE UNIQUE INDEX collections_single_homepage_idx ON collections (is_homepage) WHERE is_homepage = TRUE;
 CREATE INDEX download_entitlements_photo_email_idx ON download_entitlements (photo_id, email);

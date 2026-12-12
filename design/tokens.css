@@ -1,0 +1,72 @@
+/* Design tokens for the gallery redesign. See README.md. */
+
+/* Public site: light (default) */
+:root {
+  --color-bg: #FAFAF8;
+  --color-ink: #16150F;
+  --color-muted: #6B6A61;      /* 5.3:1 on bg */
+  --color-line: #E4E2DA;
+  --color-soft: #F1EFE9;       /* icon circles, quiet fills */
+  --color-accent: #B3401F;     /* links, primary buttons */
+  --color-on-accent: #FFFFFF;
+  --color-error: #A3301A;
+
+  --font-display: "Fraunces", Georgia, serif;          /* weight 400, letter-spacing -0.01em */
+  --font-ui: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-label: "IBM Plex Mono", monospace;            /* 12px, uppercase, letter-spacing .06em */
+
+  --text-hero: 64px;       /* h1, line-height 1.05; 34px on phones */
+  --text-section: 40px;    /* "Collections", "Next collection" */
+  --text-card-title: 22px;
+  --text-body: 15px;
+  --text-lede: 18px;       /* collection description, line-height 1.6 */
+  --text-small: 14px;
+
+  --page-max: 1440px;
+  --page-pad: 40px;        /* 16px on phones */
+  --grid-gap: 12px;        /* 8px on phones */
+  --row-height: 320px;     /* target justified-row height on desktop */
+  --radius-control: 8px;
+  --touch-min: 44px;
+}
+
+/* Public site: dark */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #121211;
+    --color-ink: #EDEBE4;
+    --color-muted: #A3A197;
+    --color-line: #2B2A26;
+    --color-soft: #1C1B19;
+    --color-accent: #E58A63;
+    --color-on-accent: #121211;
+  }
+}
+
+/* Photo viewer (always dark) */
+.viewer {
+  --viewer-bg: #0C0B08;
+  --viewer-ink: #F2F0EA;
+  --viewer-muted: #A8A69D;
+  --viewer-caption: #C9C7BE;
+  --viewer-button: rgba(255, 255, 255, 0.08);
+}
+
+/* Admin portal (light only, UI font throughout; Fraunces only in the wordmark) */
+.admin {
+  --admin-bg: #F7F6F2;
+  --admin-card: #FFFFFF;
+  --admin-ink: #16150F;
+  --admin-muted: #6B6A61;
+  --admin-line: #E4E2DA;
+  --admin-field-border: #C9C6BC;
+  --admin-accent: #B3401F;
+  --admin-danger: #A3301A;
+  --admin-radius-card: 10px;
+
+  /* Visibility badges: tinted background, dark text, always with an icon */
+  --badge-public-bg: #E3EEDF;   --badge-public-ink: #2F5A26;
+  --badge-unlisted-bg: #E1E8F2; --badge-unlisted-ink: #2B4A73;
+  --badge-private-bg: #F6E6D6;  --badge-private-ink: #8A3D12;
+  --badge-neutral-bg: #EFEDE7;  --badge-neutral-ink: #4A4840;
+}
