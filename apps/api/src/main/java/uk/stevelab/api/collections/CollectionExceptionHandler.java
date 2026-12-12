@@ -7,6 +7,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import uk.stevelab.api.RequestValidationException;
+
 @RestControllerAdvice
 public class CollectionExceptionHandler {
     @ExceptionHandler(CollectionNotFoundException.class)
@@ -14,8 +16,8 @@ public class CollectionExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", exception.getMessage()));
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    ResponseEntity<Map<String, String>> handleBadRequest(IllegalArgumentException exception) {
+    @ExceptionHandler(RequestValidationException.class)
+    ResponseEntity<Map<String, String>> handleBadRequest(RequestValidationException exception) {
         return ResponseEntity.badRequest().body(Map.of("message", exception.getMessage()));
     }
 

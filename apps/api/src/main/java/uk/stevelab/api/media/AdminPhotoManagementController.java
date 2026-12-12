@@ -2,11 +2,10 @@ package uk.stevelab.api.media;
 
 import java.util.UUID;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
-import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -45,13 +44,12 @@ public class AdminPhotoManagementController {
         adminPhotoService.delete(id);
     }
 
-    /** variant: thumbnail, grid-small, grid or display. */
+    /** variant: thumbnail, grid-small, grid or display. Cached for 15 minutes (see ImageResponses). */
     @GetMapping("/{id}/{variant}")
-    ResponseEntity<byte[]> image(@PathVariable UUID id, @PathVariable String variant) {
+    ResponseEntity<byte[]> image(@PathVariable UUID id, @PathVariable String variant, HttpServletRequest request) {
         PhotoVariantKind kind = PhotoVariantKind.viewable(variant).orElse(null);
         if (kind == null) return ResponseEntity.notFound().build();
-        PhotoReadService.PhotoContent photo = adminPhotoService.image(id, kind);
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType(photo.contentType()))
-                .cacheControl(CacheControl.noStore()).body(photo.bytes());
+        StoredImage image = adminPhotoService.findImage(id, kind);
+        return ImageResponses.cached(request, image, () -> adminPhotoService.bytes(image));
     }
 }

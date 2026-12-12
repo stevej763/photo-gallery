@@ -7,9 +7,16 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.EnumMap;
+import java.util.Iterator;
 import java.util.Map;
 
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
+
 import net.coobird.thumbnailator.Thumbnails;
+
+import uk.stevelab.api.RequestValidationException;
 
 /** Turns uploaded bytes into the JPEG variants we serve, plus the photo's dominant colour. */
 public final class ImageVariants {
@@ -23,26 +30,38 @@ public final class ImageVariants {
     public record Result(int width, int height, String dominantColor, Map<PhotoVariantKind, Rendition> renditions) {
     }
 
-    /** @throws IllegalArgumentException when the bytes are not an image we can read */
+    /** Images of this many pixels or more are refused before decoding: a 100 MP photo takes 300-400 MB decoded. */
+    static final long MAX_PIXELS = 100_000_000L;
+
+    /** @throws RequestValidationException when the bytes are not an image we can read, or it is too large */
     public static Result generate(byte[] original) {
-        BufferedImage source = readUpright(original);
+        int[] stored = storedSize(original);
+        if ((long) stored[0] * stored[1] >= MAX_PIXELS) {
+            throw new RequestValidationException("This image is 100 megapixels or more. Make it smaller before uploading.");
+        }
+        BufferedImage largest = readUpright(original, stored, PhotoVariantKind.GENERATED.getFirst().longEdge());
+        // The EXIF orientation may have turned the image a quarter turn: compare the long sides' directions.
+        boolean turned = (stored[0] > stored[1]) != (largest.getWidth() > largest.getHeight()) && stored[0] != stored[1];
+        int width = turned ? stored[1] : stored[0];
+        int height = turned ? stored[0] : stored[1];
+
         Map<PhotoVariantKind, Rendition> renditions = new EnumMap<>(PhotoVariantKind.class);
-        BufferedImage previous = source;
+        BufferedImage previous = largest;
         BufferedImage thumbnail = null;
         try {
             for (PhotoVariantKind kind : PhotoVariantKind.GENERATED) {
-                int[] size = fit(source.getWidth(), source.getHeight(), kind.longEdge());
+                int[] size = fit(width, height, kind.longEdge());
                 BufferedImage scaled = previous.getWidth() == size[0] && previous.getHeight() == size[1]
                         ? previous
                         : Thumbnails.of(previous).forceSize(size[0], size[1]).asBufferedImage();
-                renditions.put(kind, new Rendition(jpeg(scaled, kind.jpegQuality()), size[0], size[1]));
+                renditions.put(kind, new Rendition(jpeg(scaled, kind.jpegQuality()), scaled.getWidth(), scaled.getHeight()));
                 previous = scaled;
                 thumbnail = scaled;
             }
         } catch (IOException exception) {
-            throw new IllegalArgumentException("The uploaded image could not be processed.", exception);
+            throw new RequestValidationException("The uploaded image could not be processed.", exception);
         }
-        return new Result(source.getWidth(), source.getHeight(), DominantColor.of(thumbnail), renditions);
+        return new Result(width, height, DominantColor.of(thumbnail), renditions);
     }
 
     /** The size that fits within longEdge on its longest side, keeping the aspect ratio. Never scales up. */
@@ -55,19 +74,41 @@ public final class ImageVariants {
                 Math.max(1, (int) Math.round(height * scale)) };
     }
 
+    /** Width and height as stored (before the EXIF orientation), read from the header without decoding the pixels. */
+    private static int[] storedSize(byte[] original) {
+        try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(original))) {
+            Iterator<ImageReader> readers = input == null ? null : ImageIO.getImageReaders(input);
+            if (readers == null || !readers.hasNext()) throw notReadable(null);
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(input, true, true);
+                return new int[] { reader.getWidth(0), reader.getHeight(0) };
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException | RuntimeException exception) {
+            if (exception instanceof RequestValidationException validation) throw validation;
+            throw notReadable(exception);
+        }
+    }
+
     /**
-     * Decodes the image the right way up. Thumbnailator applies the EXIF orientation only when it reads the
-     * bytes itself (ImageIO.read ignores it, so phone portraits came out sideways). Transparency is flattened
-     * onto white, because JPEG has no alpha channel.
+     * Decodes the image the right way up, already scaled down to fit longEdge, so no full-size copy is kept:
+     * only the decoder holds the full image, briefly. Thumbnailator applies the EXIF orientation only when it
+     * reads the bytes itself (ImageIO.read ignores it, so phone portraits came out sideways). Transparency is
+     * flattened onto white, because JPEG has no alpha channel.
      */
-    private static BufferedImage readUpright(byte[] original) {
+    private static BufferedImage readUpright(byte[] original, int[] stored, int longEdge) {
+        double scale = Math.min(1.0, (double) longEdge / Math.max(stored[0], stored[1]));
         BufferedImage decoded;
         try {
-            decoded = Thumbnails.of(new ByteArrayInputStream(original)).scale(1.0).asBufferedImage();
+            decoded = Thumbnails.of(new ByteArrayInputStream(original)).scale(scale).asBufferedImage();
         } catch (IOException | RuntimeException exception) {
-            throw new IllegalArgumentException("The uploaded file is not a readable image.", exception);
+            throw notReadable(exception);
         }
-        if (decoded.getType() == BufferedImage.TYPE_INT_RGB) return decoded;
+        if (decoded.getType() == BufferedImage.TYPE_INT_RGB || decoded.getType() == BufferedImage.TYPE_3BYTE_BGR) {
+            return decoded;
+        }
         BufferedImage rgb = new BufferedImage(decoded.getWidth(), decoded.getHeight(), BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = rgb.createGraphics();
         try {
@@ -76,6 +117,10 @@ public final class ImageVariants {
             graphics.dispose();
         }
         return rgb;
+    }
+
+    private static RequestValidationException notReadable(Exception cause) {
+        return new RequestValidationException("The uploaded file is not a readable image.", cause);
     }
 
     private static byte[] jpeg(BufferedImage image, double quality) throws IOException {

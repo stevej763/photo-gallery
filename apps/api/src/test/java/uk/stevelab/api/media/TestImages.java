@@ -6,6 +6,9 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.zip.CRC32;
 
 import javax.imageio.ImageIO;
 
@@ -43,6 +46,20 @@ public final class TestImages {
         System.arraycopy(exif, 0, result, insertAt, exif.length);
         System.arraycopy(jpeg, insertAt, result, insertAt + exif.length, jpeg.length - insertAt);
         return result;
+    }
+
+    /**
+     * The start of a PNG that claims to be width x height: the signature and the IHDR chunk, no pixels. Enough
+     * for a reader to report its size, so a test can check the size limit without building a huge image.
+     */
+    public static byte[] pngHeaderOnly(int width, int height) {
+        ByteBuffer ihdr = ByteBuffer.allocate(17).put("IHDR".getBytes(StandardCharsets.US_ASCII))
+                .putInt(width).putInt(height).put((byte) 8).put((byte) 2).put((byte) 0).put((byte) 0).put((byte) 0);
+        CRC32 crc = new CRC32();
+        crc.update(ihdr.array());
+        return ByteBuffer.allocate(8 + 4 + 17 + 4)
+                .put(new byte[] { (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' })
+                .putInt(13).put(ihdr.array()).putInt((int) crc.getValue()).array();
     }
 
     private static byte[] encode(BufferedImage image, String format) {

@@ -34,6 +34,10 @@ These came from Steve. Don't reopen them.
 | `admin-photo.html` | `admin-photo.png` | Admin: the same page with a photo selected |
 | `admin-new.html` | `admin-new.png` | Admin: new collection dialog |
 
+## Favicon
+
+`favicon/` holds the site icon: the "S" from the Fraunces wordmark (weight 600) in off-white on the rust accent. Steve has already added `favicon.ico`, `icon.svg` and `apple-icon.png` to `apps/web/src/app/`, where Next.js picks them up by file name. Don't redraw it. To use it in the admin too, copy the same three files into `apps/admin/src/app/`. `icon-192.png` and `icon-512.png` are there for a web app manifest if you add one.
+
 ## Public site (`apps/web`)
 
 ### Layout and sizing
@@ -52,9 +56,10 @@ The current 480px `THUMBNAIL` is too small for the grid on high-resolution scree
 
 ### Homepage (`/`)
 
-Order: header → intro (eyebrow "Selected work / 2026", heading "Light, place, and a little time.", both from the current code) → the featured (homepage) collection's cover photo at 2:1 → its title, plus a "View all N photos" link → up to 7 photos from it in justified rows → **Collections**: every public collection as a card (cover photo at 4:3, title, photo count) → footer (existing text and email).
+Order: header → the featured (homepage) collection's cover photo at 2:1 → its title as the page's `h1`, plus a "View all N photos" link → up to 7 photos from it in justified rows → **Collections**: every public collection as a card (cover photo at 4:3, title, photo count) → footer (existing text and email).
 
 - The cover is `collections.cover_photo_id`, falling back to the first photo by `sort_order`.
+- **No tagline or intro text.** Remove "Selected work / 2026" and "Light, place, and a little time." from the current homepage, including the fallback shown when there's no homepage collection. That fallback becomes the Collections section alone.
 - `/collections` becomes a redirect to `/#collections`. Header nav: **Collections** (`/#collections`) and **About** (`#about`).
 
 ### Collection page (`/collections/[slug]`)

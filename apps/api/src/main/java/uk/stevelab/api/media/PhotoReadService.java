@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 import uk.stevelab.api.collections.CollectionService;
+import uk.stevelab.api.collections.CollectionVisibility;
 
 @Service
 public class PhotoReadService {
@@ -36,11 +37,16 @@ public class PhotoReadService {
                 resultSet.getString("dominant_color"))).list();
     }
 
-    /** One of the viewable variants (thumbnail, grid-small, grid, display). */
-    public PhotoContent getImage(String slug, UUID photoId, PhotoVariantKind kind, String accessToken) {
-        UUID collectionId = collectionService.requireAccessibleCollectionId(slug, accessToken);
-        StoredVariant variant = findVariant(collectionId, photoId, kind);
-        return new PhotoContent(variant.contentType(), mediaStorageService.get(variant.objectKey()));
+    /** One of the viewable variants (thumbnail, grid-small, grid, display), once the visitor's access is checked. */
+    public StoredImage findImage(String slug, UUID photoId, PhotoVariantKind kind, String accessToken) {
+        CollectionService.AccessibleCollection collection = collectionService.requireAccessibleCollection(slug, accessToken);
+        StoredVariant variant = findVariant(collection.id(), photoId, kind);
+        return new StoredImage(photoId, kind, variant.objectKey(), variant.contentType(),
+                collection.visibility() == CollectionVisibility.PRIVATE);
+    }
+
+    public byte[] bytes(StoredImage image) {
+        return mediaStorageService.get(image.objectKey());
     }
 
     /** The DOWNLOAD variant, only when the collection allows downloads and the visitor has access. */
@@ -69,9 +75,6 @@ public class PhotoReadService {
                         resultSet.getString("content_type"), resultSet.getString("original_filename")))
                 .optional()
                 .orElseThrow(() -> new PhotoNotFoundException(photoId));
-    }
-
-    public record PhotoContent(String contentType, byte[] bytes) {
     }
 
     public record DownloadContent(String contentType, byte[] bytes, String filename) {
