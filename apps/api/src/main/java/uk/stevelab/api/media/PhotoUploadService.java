@@ -8,10 +8,12 @@ import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
+import uk.stevelab.api.collections.CollectionNotFoundException;
 import uk.stevelab.api.collections.CollectionService;
+import uk.stevelab.api.RequestValidationException;
 
 @Service
 public class PhotoUploadService {
@@ -20,49 +22,66 @@ public class PhotoUploadService {
     private final CollectionService collectionService;
     private final JdbcClient jdbcClient;
     private final MediaStorageService mediaStorageService;
+    private final ImageProcessingQueue processingQueue;
+    private final TransactionTemplate transactionTemplate;
 
-    public PhotoUploadService(CollectionService collectionService, JdbcClient jdbcClient, MediaStorageService mediaStorageService) {
+    public PhotoUploadService(CollectionService collectionService, JdbcClient jdbcClient, MediaStorageService mediaStorageService,
+            ImageProcessingQueue processingQueue, TransactionTemplate transactionTemplate) {
         this.collectionService = collectionService;
         this.jdbcClient = jdbcClient;
         this.mediaStorageService = mediaStorageService;
+        this.processingQueue = processingQueue;
+        this.transactionTemplate = transactionTemplate;
     }
 
-    @Transactional
+    /**
+     * Resizes the image (waiting its turn in the processing queue), uploads every file to storage, and only then
+     * writes the rows, in a short transaction. If the rows can't be written, the files just uploaded are deleted
+     * again, as far as storage allows. A crash between the two steps leaves the files behind: an accepted trade-off.
+     */
     public PhotoUploadResponse upload(UUID collectionId, MultipartFile file) {
         collectionService.requireExists(collectionId);
         validate(file);
-        byte[] original;
-        try {
-            original = file.getBytes();
-        } catch (IOException exception) {
-            throw new IllegalArgumentException("The uploaded image could not be read.", exception);
-        }
-        ImageVariants.Result image = ImageVariants.generate(original);
+        Processed processed = processingQueue.run(() -> {
+            byte[] original;
+            try {
+                original = file.getBytes();
+            } catch (IOException exception) {
+                throw new RequestValidationException("The uploaded image could not be read.", exception);
+            }
+            return new Processed(original, ImageVariants.generate(original));
+        });
+        ImageVariants.Result image = processed.image();
         UUID photoId = UUID.randomUUID();
         String baseKey = "photos/%s".formatted(photoId);
         String filename = safeFilename(file.getOriginalFilename());
+        String originalKey = baseKey + "/original/" + filename;
 
         List<String> storedKeys = new ArrayList<>();
         try {
-            String originalKey = baseKey + "/original/" + filename;
-            store(storedKeys, originalKey, file.getContentType(), original);
+            store(storedKeys, originalKey, file.getContentType(), processed.original());
             for (Map.Entry<PhotoVariantKind, ImageVariants.Rendition> entry : image.renditions().entrySet()) {
                 store(storedKeys, objectKey(baseKey, entry.getKey()), "image/jpeg", entry.getValue().bytes());
             }
-            insertPhoto(photoId, collectionId, image.dominantColor());
-            insertVariant(photoId, PhotoVariantKind.ORIGINAL, originalKey, filename, file.getContentType(), original.length,
-                    image.width(), image.height());
-            for (Map.Entry<PhotoVariantKind, ImageVariants.Rendition> entry : image.renditions().entrySet()) {
-                ImageVariants.Rendition rendition = entry.getValue();
-                insertVariant(photoId, entry.getKey(), objectKey(baseKey, entry.getKey()), filename, "image/jpeg",
-                        rendition.bytes().length, rendition.width(), rendition.height());
-            }
+            transactionTemplate.executeWithoutResult(status -> {
+                insertPhoto(photoId, collectionId, image.dominantColor());
+                insertVariant(photoId, PhotoVariantKind.ORIGINAL, originalKey, filename, file.getContentType(),
+                        processed.original().length, image.width(), image.height());
+                for (Map.Entry<PhotoVariantKind, ImageVariants.Rendition> entry : image.renditions().entrySet()) {
+                    ImageVariants.Rendition rendition = entry.getValue();
+                    insertVariant(photoId, entry.getKey(), objectKey(baseKey, entry.getKey()), filename, "image/jpeg",
+                            rendition.bytes().length, rendition.width(), rendition.height());
+                }
+            });
         } catch (RuntimeException exception) {
-            // Don't leave orphaned files behind when storage or the database fails part way.
+            // Storage failed part way, or the rows were not written (commit failures included).
             mediaStorageService.delete(storedKeys);
             throw exception;
         }
         return new PhotoUploadResponse(photoId, image.width(), image.height());
+    }
+
+    private record Processed(byte[] original, ImageVariants.Result image) {
     }
 
     private static String objectKey(String baseKey, PhotoVariantKind kind) {
@@ -76,8 +95,10 @@ public class PhotoUploadService {
 
     private void insertPhoto(UUID photoId, UUID collectionId, String dominantColor) {
         // Lock the collection so concurrent uploads (or a reorder) can't hand out the same sort_order.
+        // It may have been deleted while the image was being resized and stored.
         jdbcClient.sql("SELECT id FROM collections WHERE id = :collectionId FOR UPDATE")
-                .param("collectionId", collectionId).query(UUID.class).single();
+                .param("collectionId", collectionId).query(UUID.class).optional()
+                .orElseThrow(() -> new CollectionNotFoundException(collectionId));
         jdbcClient.sql("""
                 INSERT INTO photos (id, collection_id, dominant_color, sort_order)
                 VALUES (:id, :collectionId, :dominantColor,
@@ -90,8 +111,8 @@ public class PhotoUploadService {
     }
 
     private void validate(MultipartFile file) {
-        if (file.isEmpty()) throw new IllegalArgumentException("Select an image to upload.");
-        if (!ACCEPTED_CONTENT_TYPES.contains(file.getContentType())) throw new IllegalArgumentException("Only JPEG, PNG, and WebP images are supported.");
+        if (file.isEmpty()) throw new RequestValidationException("Select an image to upload.");
+        if (!ACCEPTED_CONTENT_TYPES.contains(file.getContentType())) throw new RequestValidationException("Only JPEG, PNG, and WebP images are supported.");
     }
 
     private void insertVariant(UUID photoId, PhotoVariantKind variant, String objectKey, String filename, String contentType,

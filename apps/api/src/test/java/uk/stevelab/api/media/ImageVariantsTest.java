@@ -12,6 +12,8 @@ import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
 
+import uk.stevelab.api.RequestValidationException;
+
 class ImageVariantsTest {
     @Test
     void fitScalesTheLongEdgeDownAndKeepsTheAspectRatio() {
@@ -75,7 +77,27 @@ class ImageVariantsTest {
     @Test
     void rejectsBytesThatAreNotAnImage() {
         assertThatThrownBy(() -> ImageVariants.generate("not an image".getBytes()))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RequestValidationException.class);
+    }
+
+    @Test
+    void refusesImagesOfAHundredMegapixelsOrMoreWithoutDecodingThem() {
+        assertThatThrownBy(() -> ImageVariants.generate(TestImages.pngHeaderOnly(10_000, 10_000)))
+                .isInstanceOf(RequestValidationException.class)
+                .hasMessage("This image is 100 megapixels or more. Make it smaller before uploading.");
+        // Just under the limit, the size check passes and decoding fails on the missing pixels instead.
+        assertThatThrownBy(() -> ImageVariants.generate(TestImages.pngHeaderOnly(9_999, 10_000)))
+                .hasMessage("The uploaded file is not a readable image.");
+    }
+
+    @Test
+    void appliesTheExifOrientationWhenScalingDown() throws IOException {
+        ImageVariants.Result result = ImageVariants.generate(TestImages.jpegRotatedByExif(4000, 3000));
+
+        assertThat(result.width()).isEqualTo(3000);
+        assertThat(result.height()).isEqualTo(4000);
+        assertSize(result, PhotoVariantKind.DOWNLOAD, 2880, 3840);
+        assertSize(result, PhotoVariantKind.THUMBNAIL, 360, 480);
     }
 
     private static void assertSize(ImageVariants.Result result, PhotoVariantKind kind, int width, int height) throws IOException {

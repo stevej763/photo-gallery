@@ -19,6 +19,7 @@ import {
   updateCollection,
   type Visibility,
 } from "@/lib/api";
+import { requiredSetting } from "@/lib/env";
 import { clearFailures, isRateLimited, recordFailure } from "@/lib/rateLimit";
 import { createSession, destroySession, requireAdmin } from "@/lib/session";
 
@@ -71,8 +72,8 @@ export async function loginAction(formData: FormData) {
 
   const username = String(formData.get("username") ?? "");
   const password = String(formData.get("password") ?? "");
-  const usernameOk = safeEqual(username, process.env.ADMIN_USERNAME ?? "admin");
-  const passwordOk = safeEqual(password, process.env.ADMIN_PASSWORD ?? "admin");
+  const usernameOk = safeEqual(username, requiredSetting("ADMIN_USERNAME"));
+  const passwordOk = safeEqual(password, requiredSetting("ADMIN_PASSWORD"));
   if (!usernameOk || !passwordOk) {
     recordFailure(limiterKey);
     redirect("/login?error=invalid");

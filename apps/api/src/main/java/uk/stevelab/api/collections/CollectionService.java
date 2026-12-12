@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import uk.stevelab.api.media.MediaStorageService;
+import uk.stevelab.api.RequestValidationException;
 
 @Service
 public class CollectionService {
@@ -87,7 +88,13 @@ public class CollectionService {
     }
 
     public UUID requireAccessibleCollectionId(String slug, String accessToken) {
-        return requireAccess(findAccessDetails(slug), accessToken).id();
+        return requireAccessibleCollection(slug, accessToken).id();
+    }
+
+    /** The collection's id and visibility, once the visitor's access is checked. */
+    public AccessibleCollection requireAccessibleCollection(String slug, String accessToken) {
+        AccessDetails collection = requireAccess(findAccessDetails(slug), accessToken);
+        return new AccessibleCollection(collection.id(), collection.visibility());
     }
 
     /** Like requireAccessibleCollectionId, and the collection must also allow downloads. */
@@ -149,7 +156,7 @@ public class CollectionService {
         String pinHash = pinHash(request.accessPin());
         if (request.slug() != null) {
             if (!insert(id, request.slug(), request, pinHash, homepage)) {
-                throw new IllegalArgumentException("That web address is already used by another collection.");
+                throw new RequestValidationException("That web address is already used by another collection.");
             }
             return getAdmin(id);
         }
@@ -181,7 +188,7 @@ public class CollectionService {
                 .param("accessPinHash", pinHash)
                 .param("homepage", homepage)
                 .param("allowDownloads", Boolean.TRUE.equals(request.allowDownloads()))
-                .param("publishedAt", request.visibility() == CollectionVisibility.PRIVATE ? null : OffsetDateTime.now())
+                .param("publishedAt", request.visibility() == CollectionVisibility.PUBLIC ? OffsetDateTime.now() : null)
                 .update() == 1;
     }
 
@@ -196,7 +203,7 @@ public class CollectionService {
         CollectionRow existing = findById(id);
         validatePrivateCollection(request, existing);
         if (existing.homepage() && request.visibility() != CollectionVisibility.PUBLIC) {
-            throw new IllegalArgumentException("The homepage collection must remain public. Set another public collection as homepage first.");
+            throw new RequestValidationException("The homepage collection must remain public. Set another public collection as homepage first.");
         }
         String pinHash = request.accessPin() == null ? null : pinHash(request.accessPin());
         boolean homepage = existing.homepage() || (Boolean.TRUE.equals(request.homepage()) && request.visibility() == CollectionVisibility.PUBLIC);
@@ -209,7 +216,7 @@ public class CollectionService {
                         is_homepage = :homepage,
                         allow_downloads = COALESCE(CAST(:allowDownloads AS BOOLEAN), allow_downloads),
                         access_pin_hash = CASE WHEN :visibility = 'PRIVATE' THEN COALESCE(:accessPinHash, access_pin_hash) ELSE NULL END,
-                        published_at = CASE WHEN :visibility = 'PRIVATE' THEN NULL ELSE COALESCE(published_at, CURRENT_TIMESTAMP) END,
+                        published_at = CASE WHEN :visibility = 'PUBLIC' THEN COALESCE(published_at, CURRENT_TIMESTAMP) ELSE NULL END,
                         updated_at = CURRENT_TIMESTAMP
                     WHERE id = :id
                     """)
@@ -226,7 +233,11 @@ public class CollectionService {
                 throw new CollectionNotFoundException(id);
             }
         } catch (DuplicateKeyException exception) {
-            throw new IllegalArgumentException("That web address is already used by another collection.");
+            throw new RequestValidationException("That web address is already used by another collection.");
+        }
+        // A new PIN, or no longer being private, ends every session unlocked so far: visitors must enter the new PIN.
+        if (pinHash != null || request.visibility() != CollectionVisibility.PRIVATE) {
+            jdbcClient.sql("DELETE FROM collection_access_sessions WHERE collection_id = :id").param("id", id).update();
         }
         return getAdmin(id);
     }
@@ -242,7 +253,7 @@ public class CollectionService {
                        OR EXISTS (SELECT 1 FROM photos WHERE id = :photoId AND collection_id = :id))
                 """).param("id", id).param("photoId", photoId).update();
         if (updated == 0) {
-            throw new IllegalArgumentException("That photo is not in this collection.");
+            throw new RequestValidationException("That photo is not in this collection.");
         }
         return getAdmin(id);
     }
@@ -256,7 +267,7 @@ public class CollectionService {
     @Transactional
     public void delete(UUID id) {
         if (findById(id).homepage()) {
-            throw new IllegalArgumentException("The homepage collection cannot be deleted. Set another public collection as homepage first.");
+            throw new RequestValidationException("The homepage collection cannot be deleted. Set another public collection as homepage first.");
         }
         List<String> objectKeys = jdbcClient.sql("""
                 SELECT v.object_key FROM photo_variants v
@@ -298,7 +309,7 @@ public class CollectionService {
     private void validatePrivateCollection(CollectionRequest request, CollectionRow existing) {
         if (request.visibility() == CollectionVisibility.PRIVATE && request.accessPin() == null
                 && (existing == null || !existing.passwordProtected())) {
-            throw new IllegalArgumentException("Private collections require an access PIN.");
+            throw new RequestValidationException("Private collections require an access PIN.");
         }
     }
 
@@ -329,6 +340,9 @@ public class CollectionService {
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is not available.", exception);
         }
+    }
+
+    public record AccessibleCollection(UUID id, CollectionVisibility visibility) {
     }
 
     private record AccessDetails(UUID id, CollectionVisibility visibility, String pinHash, boolean allowDownloads) {

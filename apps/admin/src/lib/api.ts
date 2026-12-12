@@ -1,6 +1,8 @@
 // Server-side client for the API's admin endpoints (HTTP Basic with the admin credentials). Only import it
 // from server components, server actions and route handlers, after checking the admin session.
 
+import { requiredSetting } from "@/lib/env";
+
 export type Visibility = "PUBLIC" | "UNLISTED" | "PRIVATE";
 
 export type CoverPhoto = { id: string; width: number; height: number; dominantColor: string | null };
@@ -51,8 +53,8 @@ export class ApiError extends Error {
 }
 
 export function adminHeaders(): Record<string, string> {
-  const username = process.env.ADMIN_USERNAME ?? "admin";
-  const password = process.env.ADMIN_PASSWORD ?? "admin";
+  const username = requiredSetting("ADMIN_USERNAME");
+  const password = requiredSetting("ADMIN_PASSWORD");
   return { Authorization: `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}` };
 }
 

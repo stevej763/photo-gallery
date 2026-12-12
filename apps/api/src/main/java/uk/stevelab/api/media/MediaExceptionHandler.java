@@ -21,6 +21,11 @@ public class MediaExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", exception.getMessage()));
     }
 
+    @ExceptionHandler(UploadQueueBusyException.class)
+    ResponseEntity<Map<String, String>> handleQueueBusy(UploadQueueBusyException exception) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", exception.getMessage()));
+    }
+
     @ExceptionHandler(S3Exception.class)
     ResponseEntity<Map<String, String>> handleStorageFailure(S3Exception exception) {
         if (exception.statusCode() == 507) {

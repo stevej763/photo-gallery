@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import uk.stevelab.api.collections.CollectionNotFoundException;
+import uk.stevelab.api.RequestValidationException;
 
 @Service
 public class AdminPhotoService {
@@ -67,7 +68,7 @@ public class AdminPhotoService {
         requireCollection(collectionId, true);
         Set<UUID> requested = new HashSet<>(photoIds);
         if (requested.size() != photoIds.size()) {
-            throw new IllegalArgumentException("Each photo can appear only once in the order.");
+            throw new RequestValidationException("Each photo can appear only once in the order.");
         }
         Set<UUID> current = new HashSet<>(jdbcClient.sql("SELECT id FROM photos WHERE collection_id = :collectionId")
                 .param("collectionId", collectionId).query(UUID.class).list());
@@ -118,14 +119,18 @@ public class AdminPhotoService {
         }
     }
 
-    public PhotoReadService.PhotoContent image(UUID id, PhotoVariantKind variant) {
+    /** Any collection's photo. Only the admin's own browser may cache it. */
+    public StoredImage findImage(UUID id, PhotoVariantKind variant) {
         return jdbcClient.sql("""
                 SELECT v.object_key, v.content_type FROM photo_variants v
                 WHERE v.photo_id = :id AND v.variant = CAST(:variant AS photo_variant_kind)
-                """).param("id", id).param("variant", variant.name()).query((resultSet, rowNumber) -> new StoredVariant(
-                resultSet.getString("object_key"), resultSet.getString("content_type"))).optional()
-                .map(storedVariant -> new PhotoReadService.PhotoContent(storedVariant.contentType(), mediaStorageService.get(storedVariant.objectKey())))
+                """).param("id", id).param("variant", variant.name()).query((resultSet, rowNumber) -> new StoredImage(
+                id, variant, resultSet.getString("object_key"), resultSet.getString("content_type"), true)).optional()
                 .orElseThrow(() -> new PhotoNotFoundException(id));
+    }
+
+    public byte[] bytes(StoredImage image) {
+        return mediaStorageService.get(image.objectKey());
     }
 
     @Transactional
@@ -146,8 +151,5 @@ public class AdminPhotoService {
 
     private String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
-    }
-
-    private record StoredVariant(String objectKey, String contentType) {
     }
 }
