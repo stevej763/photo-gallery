@@ -1,0 +1,16 @@
+# Local debugging only: publishes the services that compose.yaml keeps internal.
+# Enable it with COMPOSE_FILE=compose.yaml:compose.dev.yaml in your local .env,
+# or run: docker compose -f compose.yaml -f compose.dev.yaml up --build
+services:
+  api:
+    ports:
+      - "8081:8080"
+
+  postgres:
+    ports:
+      - "5433:5432"
+
+  garage:
+    ports:
+      - "9010:3900" # S3 API (used by the API when run outside Docker)
+      - "9011:3903" # Admin API / web UI, log in with GARAGE_ADMIN_TOKEN
