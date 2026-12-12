@@ -25,16 +25,16 @@ export default async function Home() {
     <>
       <SiteHeader />
       <main>
-        <section className="page pt-12 pb-8 sm:pt-24 sm:pb-12">
-          <p className="eyebrow mb-3">Selected work / 2026</p>
-          <h1 className="display text-[34px] leading-[1.05] sm:text-hero">Light, place, and a little time.</h1>
-        </section>
-
         {featured && <Featured collection={featured} photos={featuredPhotos} />}
 
         <section id="collections" className="page scroll-mt-4 py-20 sm:py-[120px]">
           <div className="mb-8 flex items-baseline gap-4 sm:mb-10">
-            <h2 className="display text-[32px] sm:text-section">Collections</h2>
+            {/* Without a featured collection, this heading is the page's h1. */}
+            {featured ? (
+              <h2 className="display text-[32px] sm:text-section">Collections</h2>
+            ) : (
+              <h1 className="display text-[32px] sm:text-section">Collections</h1>
+            )}
             <span className="text-body text-muted">
               {collections.length} {collections.length === 1 ? "collection" : "collections"}
             </span>
@@ -57,7 +57,7 @@ function Featured({ collection, photos }: { collection: Collection; photos: Awai
   const href = `/collections/${collection.slug}`;
   const cover = collection.cover;
   return (
-    <section aria-label="Featured collection" className="page">
+    <section aria-label="Featured collection" className="page pt-6 sm:pt-12">
       {cover && (
         <Link href={href} aria-label={`Open ${collection.title}`} className="block">
           {/* eslint-disable-next-line @next/next/no-img-element -- the API generates the sizes */}
@@ -75,7 +75,7 @@ function Featured({ collection, photos }: { collection: Collection; photos: Awai
       <div className="mt-4 flex flex-col items-start justify-between gap-2 sm:flex-row sm:items-end sm:gap-4">
         <div>
           <p className="eyebrow mb-1.5">Featured collection</p>
-          <h2 className="display text-[26px] sm:text-[28px]">{collection.title}</h2>
+          <h1 className="display text-[26px] sm:text-[28px]">{collection.title}</h1>
         </div>
         <Link href={href} className="inline-flex min-h-(--touch-min) items-center gap-2 text-body text-accent hover:underline">
           View all {collection.photoCount} {collection.photoCount === 1 ? "photo" : "photos"} <ArrowRight size={18} />
