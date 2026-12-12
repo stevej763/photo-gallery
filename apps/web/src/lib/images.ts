@@ -23,6 +23,13 @@ function variantWidth(photo: Sized, variant: ImageVariant) {
   return Math.round(photo.width * Math.min(1, LONG_EDGE[variant] / longest));
 }
 
+/** The variant's actual size in px (for link previews, which want the image's dimensions). */
+export function variantSize(photo: Sized, variant: ImageVariant) {
+  const width = variantWidth(photo, variant);
+  const height = photo.width > 0 ? Math.round((photo.height * width) / photo.width) : width;
+  return { width, height };
+}
+
 /** A srcset with accurate width descriptors, skipping variants no wider than the previous one. */
 export function srcSet(slug: string, photo: Sized & { id: string }, variants: ImageVariant[]) {
   const entries: string[] = [];

@@ -1,8 +1,8 @@
 export function SiteFooter() {
   return (
-    <footer id="about" className="border-t border-line">
-      <div className="page pt-12 pb-16 text-body text-muted">
-        <p>Available for editorial and personal projects.</p>
+    <footer className="border-t border-line">
+      <div className="page pt-12 pb-16 text-small text-muted">
+        <p>&copy; {new Date().getFullYear()} Steve Jones. All rights reserved.</p>
       </div>
     </footer>
   );

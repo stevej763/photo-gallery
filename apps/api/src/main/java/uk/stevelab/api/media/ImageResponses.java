@@ -26,11 +26,14 @@ final class ImageResponses {
         CacheControl cacheControl = image.privateCollection()
                 ? CacheControl.maxAge(MAX_AGE).cachePrivate()
                 : CacheControl.maxAge(MAX_AGE).cachePublic();
+        HttpHeaders headers = new HttpHeaders();
+        headers.setETag(image.etag());
+        headers.setCacheControl(cacheControl);
+        if (!image.indexable()) headers.set("X-Robots-Tag", "noindex");
         if (matches(request.getHeader(HttpHeaders.IF_NONE_MATCH), image.etag())) {
-            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(image.etag()).cacheControl(cacheControl).build();
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).headers(headers).build();
         }
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType(image.contentType()))
-                .eTag(image.etag()).cacheControl(cacheControl).body(bytes.get());
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(image.contentType())).headers(headers).body(bytes.get());
     }
 
     /** If-None-Match is "*" or a comma-separated list of tags, which may be weak (W/"..."). */

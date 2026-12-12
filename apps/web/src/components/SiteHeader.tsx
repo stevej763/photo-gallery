@@ -45,7 +45,7 @@ function NavLinks() {
   return (
     <>
       <Link href="/#collections" className={link}>Collections</Link>
-      <a href="#about" className={link}>About</a>
+      <Link href="/about" className={link}>About</Link>
     </>
   );
 }

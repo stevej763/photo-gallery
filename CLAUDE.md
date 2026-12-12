@@ -36,7 +36,7 @@ docker compose up --build
 | Garage web UI (*dev*) | http://localhost:9011 (log in with `GARAGE_ADMIN_TOKEN`) |
 | PostgreSQL (*dev*) | localhost:5433 |
 
-**Hosting** — production is a home server: pull the repo, `docker compose up -d --build`, and a reverse proxy (Let's Encrypt) points domains at ports 3002 and 3003. All configuration comes from `.env`. Each value is set once and shared by every service that needs it (e.g. `DATABASE_*` configures both Postgres and the API). Wiring that must not vary (`API_INTERNAL_BASE_URL`, `S3_ENDPOINT`, `S3_REGION`) is fixed in `compose.yaml`. The Next apps build with `output: "standalone"` and run `node server.js` as the `node` user, so no npm or dev dependencies ship in the image. Do not use `NEXT_PUBLIC_*` for server-side config: those values are inlined at build time, and Compose only sets env at runtime.
+**Hosting** — production is a home server: pull the repo, `docker compose up -d --build`, and a reverse proxy (Let's Encrypt) points domains at ports 3002 and 3003. All configuration comes from `.env`. Each value is set once and shared by every service that needs it (e.g. `DATABASE_*` configures both Postgres and the API). Wiring that must not vary (`API_INTERNAL_BASE_URL`, `S3_ENDPOINT`, `S3_REGION`) is fixed in `compose.yaml`. `PUBLIC_SITE_URL` goes to both web (link previews, robots, sitemap) and admin (share links). The Next apps build with `output: "standalone"` and run `node server.js` as the `node` user, so no npm or dev dependencies ship in the image. Do not use `NEXT_PUBLIC_*` for server-side config: those values are inlined at build time, and Compose only sets env at runtime.
 
 ## Tests
 
@@ -57,7 +57,7 @@ cd apps/web && npm test         # node --test on src/**/*.test.ts (no extra depe
 
 **Serving images** — the public site never points the browser at the API. Images load from the web route `/collections/[slug]/photos/[photoId]/[thumbnail|grid-small|grid|display|download]`, which proxies to the API and forwards the private-collection access cookie (that cookie is scoped to `/collections/{slug}` on the web app, so the browser would not send it to the API). The admin's images load from `/api/admin/photos/[id]/[thumbnail|grid-small|display]`.
 
-**Image caching** — viewable sizes are sent with `Cache-Control: max-age=900` (`public` for public and unlisted collections, `private` for private ones and the admin) and an `ETag` of photo id + size (`ImageResponses`, `StoredImage`): the bytes behind a photo id never change. After 15 minutes the browser revalidates with `If-None-Match`; the API checks access again and answers 304 without reading storage. The web and admin proxies forward `If-None-Match` and pass back the API's `ETag` and `Cache-Control` (the admin proxy always says `private`). Downloads are `no-store`.
+**Image caching** — viewable sizes are sent with `Cache-Control: max-age=900` (`public` for public and unlisted collections, `private` for private ones and the admin) and an `ETag` of photo id + size (`ImageResponses`, `StoredImage`): the bytes behind a photo id never change. After 15 minutes the browser revalidates with `If-None-Match`; the API checks access again and answers 304 without reading storage. The web and admin proxies forward `If-None-Match` and pass back the API's `ETag` and `Cache-Control` (the admin proxy always says `private`). Downloads are `no-store`. Images from unlisted and private collections (and the admin's) are sent `X-Robots-Tag: noindex`, which the web proxy passes on.
 
 **Downloads** — `collections.allow_downloads`. `GET /api/v1/collections/{slug}/photos/{id}/download` serves the DOWNLOAD variant as an attachment only when the collection allows downloads and the visitor has access (a PIN session for private collections); otherwise 403 (`CollectionService.requireDownloadableCollectionId`). `download_entitlements` is unused (payments are out of scope).
 
@@ -69,9 +69,13 @@ cd apps/web && npm test         # node --test on src/**/*.test.ts (no extra depe
 - `PUBLIC` — listed on the homepage and indexed
 - `UNLISTED` — accessible via direct link only; marked `noindex`
 - `PRIVATE` — requires PIN; generates a 12-hour session token on success. Setting a new PIN, or making the collection unlisted or public, deletes its sessions. Without a valid session, `GET /api/v1/collections/{slug}` returns only `{title, locked: true}`. Failed PIN attempts are rate-limited in memory (`PinAttemptLimiter`): 5 per collection per client IP and 50 per collection overall, per 15 minutes. The web app forwards the visitor IP as `X-Forwarded-For`.
-- Unlisted and private collection pages are a separate part of the site: no header navigation, no "All collections" link, no "Next collection" band, `noindex`.
+- Unlisted and private collection pages are a separate part of the site: no header navigation, no "All collections" link, no "Next collection" band, `noindex`. Their error and 404 pages (`collections/[slug]/error.tsx`, `not-found.tsx`) are isolated too.
 
-**Public site layout** — photos are shown in justified rows (no crops). `lib/justify.ts` packs rows on the server for four content widths (phone 358px with at most 2 per row, tablet 688, desktop 1120, wide 1360) and CSS shows the matching one; each photo is a flex item whose `flex-grow` is its aspect ratio, so rows stay exact between those widths. There is no measuring in the browser and no layout shift. The viewer (`components/PhotoViewer.tsx`) is driven by `?photo=<id>`: opening pushes a history entry (Back closes it), moving between photos replaces it, and a shared link opens straight to the photo.
+**Public site layout** — photos are shown in justified rows (no crops). `lib/justify.ts` packs rows on the server for four content widths (phone 358px with at most 2 per row, tablet 688, desktop 1120, wide 1360) and CSS shows the matching one; each photo is a flex item whose `flex-grow` is its aspect ratio, so rows stay exact between those widths. There is no measuring in the browser and no layout shift. The viewer (`components/PhotoViewer.tsx`) is driven by `?photo=<id>`: opening pushes a history entry (Back closes it), moving between photos replaces it, and a shared link opens straight to the photo. The viewer's image has a `srcset` of GRID and DISPLAY, so phones load the 1200px size.
+
+**Link previews and search** — `lib/metadata.ts` (`linkPreview`) adds Open Graph and Twitter tags: the homepage shows the featured collection's cover, a public or unlisted collection its cover (GRID size) and description, a private collection its title only. `og:image` must be absolute, so the web app reads `PUBLIC_SITE_URL` (`lib/site.ts`, `siteUrl()`) at request time: only call it in pages that render per request (`cookies()` or `connection()`), never at build. `robots.ts` allows everything (unlisted and private stay out of search through `noindex`, so their addresses are never listed) and `sitemap.ts` lists the homepage, About and public collections; both call `connection()`. `next.config.ts` sends `frame-ancestors 'none'`, `X-Frame-Options`, `nosniff` and `Referrer-Policy: same-origin` on every response.
+
+**Error pages** — `not-found.tsx` and `error.tsx` (error boundaries receive `retry` in this Next version, not `reset`) use `components/StatusPage.tsx`, which sets its `<title>` with React's `<title>`. Next 16 sends a 404 from `notFound()` in a dynamically rendered page as an empty `__next_error__` shell and draws the not-found page in the browser; static 404s (unknown paths) are rendered on the server.
 
 **Themes** — the public site follows the visitor's `prefers-color-scheme` by default. The header toggle saves a choice in `localStorage` and sets `data-theme` on `<html>`; a small inline script in `layout.tsx` applies it before the first paint. Choosing the theme that matches the system clears the saved choice. The dark tokens are in `globals.css` twice (the media query and `[data-theme="dark"]`): keep them in sync. The viewer is always dark; the admin is light only.
 
@@ -90,15 +94,20 @@ apps/
   web/src/
     app/
       layout.tsx                # Fonts, theme script
-      page.tsx                  # Homepage: intro, featured collection, collection cards
+      page.tsx                  # Homepage: featured collection, collection cards
+      about/page.tsx            # About (its text is the PARAGRAPHS constant)
+      not-found.tsx, error.tsx  # Site-wide 404 and error pages (StatusPage)
+      robots.ts, sitemap.ts     # Rendered per request (PUBLIC_SITE_URL)
       collections/page.tsx      # Redirects to /#collections
       collections/[slug]/
         page.tsx                # Collection page, or the PIN page when locked
         actions.ts              # Server action: PIN verification
         photos/[photoId]/[variant]/route.ts  # Image proxy (thumbnail | grid-small | grid | display | download)
-    components/                 # SiteHeader, SiteFooter, ThemeToggle, JustifiedGrid, CollectionGallery, PhotoViewer, PinGate, NextCollection
+    components/                 # SiteHeader, SiteFooter, ThemeToggle, JustifiedGrid, CollectionGallery, PhotoViewer, PinGate, NextCollection, StatusPage
     lib/
       api.ts                    # Server-side API client and types
+      site.ts                   # SITE_NAME, siteUrl() (PUBLIC_SITE_URL)
+      metadata.ts               # linkPreview(): Open Graph and Twitter tags
       images.ts                 # Image URLs and srcsets
       justify.ts                # Row packing (+ justify.test.ts)
   admin/src/
