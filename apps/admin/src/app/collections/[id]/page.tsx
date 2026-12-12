@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { AdminHeader } from "@/components/AdminHeader";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { CollectionEditor } from "@/components/editor/CollectionEditor";
@@ -8,7 +8,7 @@ import { ArrowLeft, Eye } from "@/components/icons";
 import { VisibilityBadge } from "@/components/VisibilityBadge";
 import { getCollection, getCollectionPhotos, getCollections } from "@/lib/api";
 import { collectionUrl } from "@/lib/links";
-import { isAuthenticated } from "@/lib/session";
+import { isAuthenticated, requireAdmin } from "@/lib/session";
 import { ADMIN_TITLE } from "@/lib/site";
 
 type Params = Promise<{ id: string }>;
@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 }
 
 export default async function CollectionEditorPage({ params }: { params: Params }) {
-  if (!(await isAuthenticated())) redirect("/login");
+  await requireAdmin();
   const { id } = await params;
   const collection = await getCollection(id);
   if (!collection) notFound();

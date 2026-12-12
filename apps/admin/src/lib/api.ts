@@ -126,3 +126,27 @@ export async function updateCaption(photoId: string, caption: string): Promise<v
 export async function deletePhoto(id: string): Promise<void> {
   await request(`/api/v1/admin/photos/${encodeURIComponent(id)}`, { method: "DELETE" }, "Unable to delete the photo.");
 }
+
+// ---- The admin's sign-in password (see AdminAccountService in the API)
+
+/** passwordChangedAt is null while the admin still has the first password, ADMIN_PASSWORD, and must change it. */
+export type AdminAccount = { passwordChangedAt: string | null };
+
+export async function getAccount(): Promise<AdminAccount> {
+  return (await request("/api/v1/admin/account", {}, "Unable to load the admin account.")).json();
+}
+
+/** The account when the username and password are right, null when they are not. */
+export async function signIn(username: string, password: string): Promise<AdminAccount | null> {
+  try {
+    return await (await request("/api/v1/admin/account/sign-in", { method: "POST", json: { username, password } })).json();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null;
+    throw error;
+  }
+}
+
+/** Throws an ApiError with status 401 when currentPassword is wrong, 400 when the new one is refused. */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<AdminAccount> {
+  return (await request("/api/v1/admin/account/password", { method: "PUT", json: { currentPassword, newPassword } }, "Unable to change the password.")).json();
+}

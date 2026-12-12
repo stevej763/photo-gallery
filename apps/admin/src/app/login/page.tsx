@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { isAuthenticated } from "@/lib/session";
+import { sessionState } from "@/lib/session";
 import { loginAction } from "../actions";
 import { ADMIN_TITLE, SITE_NAME } from "@/lib/site";
 
@@ -9,10 +9,13 @@ export const metadata: Metadata = { title: `Sign in / ${ADMIN_TITLE}` };
 const ERRORS: Record<string, string> = {
   "rate-limited": "Too many failed attempts. Try again in 15 minutes.",
   invalid: "The username or password was not accepted.",
+  unavailable: "Signing in is not possible right now. Try again in a minute.",
 };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  if (await isAuthenticated()) redirect("/collections");
+  // When the API is down there is no session to check: show the form (signing in will explain).
+  const state = await sessionState().catch(() => "signed-out");
+  if (state !== "signed-out") redirect("/collections");
   const { error } = await searchParams;
   const message = error ? (ERRORS[error] ?? ERRORS.invalid) : null;
 
