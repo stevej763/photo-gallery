@@ -19,13 +19,13 @@ async function getCollection(slug: string) {
   return response.json() as Promise<Collection>;
 }
 
-async function getPhotos(slug: string, token?: string) {
+async function getPhotos(slug: string, token?: string): Promise<{ status: number; photos: Photo[] }> {
   const response = await fetch(`${process.env.API_INTERNAL_BASE_URL ?? "http://localhost:8081"}/api/v1/collections/${slug}/photos`, {
     cache: "no-store",
     headers: token ? { Cookie: `frame-collection-${slug}=${token}` } : {},
   });
-  if (!response.ok) return [];
-  return response.json() as Promise<Photo[]>;
+  if (!response.ok) return { status: response.status, photos: [] };
+  return { status: response.status, photos: (await response.json()) as Photo[] };
 }
 
 export default async function CollectionPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string }> }) {
@@ -34,9 +34,9 @@ export default async function CollectionPage({ params, searchParams }: { params:
   const collection = await getCollection(slug);
   const isPrivate = collection.visibility === "PRIVATE";
   const accessToken = (await cookies()).get(`frame-collection-${slug}`)?.value;
-  const photos = await getPhotos(slug, accessToken);
-  const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8081";
-  const locked = isPrivate && !accessToken;
+  const { status, photos } = await getPhotos(slug, accessToken);
+  // A missing, expired or invalid token all come back as 403: show the PIN form again.
+  const locked = isPrivate && (!accessToken || status === 403);
 
   return (
     <main className="collectionPage">
@@ -54,7 +54,11 @@ export default async function CollectionPage({ params, searchParams }: { params:
               Collection PIN
               <input type="password" name="pin" inputMode="numeric" autoComplete="one-time-code" required />
             </label>
-            {error && <p className="pinError">The PIN was not accepted.</p>}
+            {error && (
+              <p className="pinError">
+                {error === "rate-limited" ? "Too many attempts. Try again in 15 minutes." : "The PIN was not accepted."}
+              </p>
+            )}
             <button type="submit">View collection</button>
           </form>
         )}
@@ -63,7 +67,7 @@ export default async function CollectionPage({ params, searchParams }: { params:
         photos.length === 0 ? (
           <p className="collectionNote" style={{ padding: "0 3vw 4rem" }}>Photographs will appear here as they are added to this collection.</p>
         ) : (
-          <PhotoLightbox photos={photos} apiBaseUrl={apiBaseUrl} collectionSlug={slug} />
+          <PhotoLightbox photos={photos} collectionSlug={slug} />
         )
       )}
     </main>

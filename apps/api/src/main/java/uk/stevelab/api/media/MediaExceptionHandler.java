@@ -11,6 +11,11 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 
 @RestControllerAdvice
 public class MediaExceptionHandler {
+    @ExceptionHandler(PhotoNotFoundException.class)
+    ResponseEntity<Map<String, String>> handleNotFound(PhotoNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", exception.getMessage()));
+    }
+
     @ExceptionHandler(S3Exception.class)
     ResponseEntity<Map<String, String>> handleStorageFailure(S3Exception exception) {
         if (exception.statusCode() == 507) {

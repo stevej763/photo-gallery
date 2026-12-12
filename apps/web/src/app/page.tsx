@@ -3,8 +3,6 @@ import { PhotoLightbox } from "./PhotoLightbox";
 type Collection = { slug: string; title: string; description: string | null; photoCount: number };
 type Photo = { id: string; width: number; height: number };
 
-const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8081";
-
 async function getHomepage() {
   try {
     const response = await fetch(`${process.env.API_INTERNAL_BASE_URL ?? "http://localhost:8081"}/api/v1/collections/homepage`, { next: { revalidate: 60 } });
@@ -49,7 +47,7 @@ export default async function Home() {
             <a className="publicLink" href={`/collections/${homepage.slug}`}>View full collection</a>
           </section>
           {featuredPhotos.length > 0 && (
-            <PhotoLightbox photos={featuredPhotos} apiBaseUrl={apiBaseUrl} collectionSlug={homepage.slug} />
+            <PhotoLightbox photos={featuredPhotos} collectionSlug={homepage.slug} />
           )}
         </>
       ) : (

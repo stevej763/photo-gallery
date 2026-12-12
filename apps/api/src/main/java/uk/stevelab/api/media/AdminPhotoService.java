@@ -50,7 +50,7 @@ public class AdminPhotoService {
                 .param("title", blankToNull(request.title()))
                 .param("description", blankToNull(request.description()))
                 .update();
-        if (updated == 0) throw new IllegalArgumentException("Photo not found.");
+        if (updated == 0) throw new PhotoNotFoundException(id);
 
         jdbcClient.sql("DELETE FROM photo_tags WHERE photo_id = :photoId").param("photoId", id).update();
         List<UUID> tagIds = request.tagIds() != null ? request.tagIds() : List.of();
@@ -69,7 +69,16 @@ public class AdminPhotoService {
                 """).param("id", id).param("variant", variant).query((resultSet, rowNumber) -> new StoredVariant(
                 resultSet.getString("object_key"), resultSet.getString("content_type"))).optional()
                 .map(storedVariant -> new PhotoReadService.PhotoContent(storedVariant.contentType(), mediaStorageService.get(storedVariant.objectKey())))
-                .orElseThrow(() -> new IllegalArgumentException("Photo not found."));
+                .orElseThrow(() -> new PhotoNotFoundException(id));
+    }
+
+    @Transactional
+    public void delete(UUID id) {
+        List<String> objectKeys = jdbcClient.sql("SELECT object_key FROM photo_variants WHERE photo_id = :id")
+                .param("id", id).query(String.class).list();
+        int deleted = jdbcClient.sql("DELETE FROM photos WHERE id = :id").param("id", id).update();
+        if (deleted == 0) throw new PhotoNotFoundException(id);
+        mediaStorageService.deleteAfterCommit(objectKeys);
     }
 
     private List<AdminPhotoResponse> aggregatePhotos(List<PhotoTagRow> rows) {

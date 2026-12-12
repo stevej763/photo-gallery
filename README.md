@@ -7,7 +7,7 @@ A photography portfolio monorepo with a public gallery, an editorial admin porta
 - Next.js and TypeScript for `apps/web` and `apps/admin`
 - Spring Boot and Java 21 for `apps/api`
 - PostgreSQL with Flyway migrations
-- MinIO locally and S3-compatible object storage in production
+- Garage locally (single node, `infra/garage.toml`) and any S3-compatible object storage in production
 
 ## Run locally
 
@@ -18,7 +18,9 @@ A photography portfolio monorepo with a public gallery, an editorial admin porta
    docker compose up --build
    ```
 
-3. Open the public gallery at `http://localhost:3002`, the admin portal at `http://localhost:3003`, the API at `http://localhost:8081`, and MinIO at `http://localhost:9011`.
+3. Open the public gallery at `http://localhost:3002`, the admin portal at `http://localhost:3003`, the API at `http://localhost:8081`, and the Garage web UI at `http://localhost:9011` (log in with `GARAGE_ADMIN_TOKEN`).
+
+Garage creates the storage key and bucket from `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `S3_BUCKET` the first time it starts. If you change those values later, recreate the `garage-meta` and `garage-data` volumes or create the new key and bucket with the `garage` CLI inside the container.
 
 ## Media and access model
 

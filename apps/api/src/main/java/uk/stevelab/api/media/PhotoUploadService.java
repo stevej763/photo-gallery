@@ -3,7 +3,7 @@ package uk.stevelab.api.media;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -49,27 +49,43 @@ public class PhotoUploadService {
             byte[] display = resize(image, 1920, 0.88);
             byte[] download = resize(image, 3840, 0.94);
 
-            mediaStorageService.put(baseKey + "/original/" + filename, file.getContentType(), original);
-            mediaStorageService.put(baseKey + "/thumbnail.jpg", "image/jpeg", thumbnail);
-            mediaStorageService.put(baseKey + "/display.jpg", "image/jpeg", display);
-            mediaStorageService.put(baseKey + "/download.jpg", "image/jpeg", download);
-
-            jdbcClient.sql("""
-                    INSERT INTO photos (id, collection_id, title, sort_order)
-                    VALUES (:id, :collectionId, :title, COALESCE((SELECT MAX(sort_order) + 1 FROM photos WHERE collection_id = :collectionId), 0))
-                    """)
-                    .param("id", photoId)
-                    .param("collectionId", collectionId)
-                    .param("title", filename)
-                    .update();
-            insertVariant(photoId, "ORIGINAL", baseKey + "/original/" + filename, filename, file.getContentType(), original.length, image.getWidth(), image.getHeight());
-            insertVariant(photoId, "THUMBNAIL", baseKey + "/thumbnail.jpg", filename, "image/jpeg", thumbnail.length, scaledWidth(image, 480), scaledHeight(image, 480));
-            insertVariant(photoId, "DISPLAY", baseKey + "/display.jpg", filename, "image/jpeg", display.length, scaledWidth(image, 1920), scaledHeight(image, 1920));
-            insertVariant(photoId, "DOWNLOAD", baseKey + "/download.jpg", filename, "image/jpeg", download.length, scaledWidth(image, 3840), scaledHeight(image, 3840));
+            List<String> storedKeys = new ArrayList<>();
+            try {
+                store(storedKeys, baseKey + "/original/" + filename, file.getContentType(), original);
+                store(storedKeys, baseKey + "/thumbnail.jpg", "image/jpeg", thumbnail);
+                store(storedKeys, baseKey + "/display.jpg", "image/jpeg", display);
+                store(storedKeys, baseKey + "/download.jpg", "image/jpeg", download);
+                insertPhoto(photoId, collectionId, filename, file.getContentType(), image, original, thumbnail, display, download, baseKey);
+            } catch (RuntimeException exception) {
+                // Don't leave orphaned files behind when storage or the database fails part way.
+                mediaStorageService.delete(storedKeys);
+                throw exception;
+            }
             return new PhotoUploadResponse(photoId, image.getWidth(), image.getHeight());
         } catch (IOException exception) {
             throw new IllegalArgumentException("The uploaded image could not be processed.", exception);
         }
+    }
+
+    private void store(List<String> storedKeys, String objectKey, String contentType, byte[] data) {
+        mediaStorageService.put(objectKey, contentType, data);
+        storedKeys.add(objectKey);
+    }
+
+    private void insertPhoto(UUID photoId, UUID collectionId, String filename, String originalContentType, BufferedImage image,
+            byte[] original, byte[] thumbnail, byte[] display, byte[] download, String baseKey) {
+        jdbcClient.sql("""
+                INSERT INTO photos (id, collection_id, title, sort_order)
+                VALUES (:id, :collectionId, :title, COALESCE((SELECT MAX(sort_order) + 1 FROM photos WHERE collection_id = :collectionId), 0))
+                """)
+                .param("id", photoId)
+                .param("collectionId", collectionId)
+                .param("title", filename)
+                .update();
+        insertVariant(photoId, "ORIGINAL", baseKey + "/original/" + filename, filename, originalContentType, original.length, image.getWidth(), image.getHeight());
+        insertVariant(photoId, "THUMBNAIL", baseKey + "/thumbnail.jpg", filename, "image/jpeg", thumbnail.length, scaledWidth(image, 480), scaledHeight(image, 480));
+        insertVariant(photoId, "DISPLAY", baseKey + "/display.jpg", filename, "image/jpeg", display.length, scaledWidth(image, 1920), scaledHeight(image, 1920));
+        insertVariant(photoId, "DOWNLOAD", baseKey + "/download.jpg", filename, "image/jpeg", download.length, scaledWidth(image, 3840), scaledHeight(image, 3840));
     }
 
     private void validate(MultipartFile file) {

@@ -9,9 +9,10 @@ type PhotoCardProps = {
   collections: Collection[];
   allTags: Tag[];
   updateAction: (formData: FormData) => void | Promise<void>;
+  deleteAction: () => void | Promise<void>;
 };
 
-export default function PhotoCard({ photo, collections, allTags, updateAction }: PhotoCardProps) {
+export default function PhotoCard({ photo, collections, allTags, updateAction, deleteAction }: PhotoCardProps) {
   const [open, setOpen] = useState(false);
 
   const selectedTagIds = new Set(photo.tags.map((t) => t.id));
@@ -51,6 +52,12 @@ export default function PhotoCard({ photo, collections, allTags, updateAction }:
                 </fieldset>
               )}
               <button type="submit">Save details</button>
+            </form>
+            <form
+              action={deleteAction}
+              onSubmit={(event) => { if (!confirm("Delete this photo permanently? This cannot be undone.")) event.preventDefault(); }}
+            >
+              <button className="secondaryButton" type="submit">Delete photo</button>
             </form>
           </section>
         </div>

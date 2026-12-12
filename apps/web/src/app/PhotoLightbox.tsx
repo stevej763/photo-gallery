@@ -7,16 +7,14 @@ type Photo = { id: string; width: number; height: number; tags?: Tag[] };
 
 export function PhotoLightbox({
   photos,
-  apiBaseUrl,
   collectionSlug,
 }: {
   photos: Photo[];
-  apiBaseUrl: string;
   collectionSlug: string;
 }) {
   const [index, setIndex] = useState<number | null>(null);
-  const thumbnailUrl = (photo: Photo) => `${apiBaseUrl}/api/v1/collections/${collectionSlug}/photos/${photo.id}/thumbnail`;
-  const fullUrl = (photo: Photo) => `${apiBaseUrl}/api/v1/collections/${collectionSlug}/photos/${photo.id}/display`;
+  const thumbnailUrl = (photo: Photo) => `/collections/${collectionSlug}/photos/${photo.id}/thumbnail`;
+  const fullUrl = (photo: Photo) => `/collections/${collectionSlug}/photos/${photo.id}/display`;
 
   const close = useCallback(() => setIndex(null), []);
   const showPrev = useCallback(() => setIndex((i) => (i === null ? i : (i - 1 + photos.length) % photos.length)), [photos.length]);

@@ -116,6 +116,21 @@ export async function updateCollection(id: string, input: { slug: string; title:
   if (!response.ok) throw new Error("Unable to update collection.");
 }
 
+async function apiErrorMessage(response: Response, fallback: string) {
+  const body = await response.json().catch(() => null) as { message?: string } | null;
+  return body?.message ?? fallback;
+}
+
+export async function deleteCollection(id: string): Promise<void> {
+  const response = await fetch(apiUrl(`/api/v1/admin/collections/${id}`), { method: "DELETE", headers: adminHeaders() });
+  if (!response.ok) throw new Error(await apiErrorMessage(response, "Unable to delete collection."));
+}
+
+export async function deletePhoto(id: string): Promise<void> {
+  const response = await fetch(apiUrl(`/api/v1/admin/photos/${id}`), { method: "DELETE", headers: adminHeaders() });
+  if (!response.ok) throw new Error(await apiErrorMessage(response, "Unable to delete photo."));
+}
+
 export async function uploadPhoto(collectionId: string, file: File) {
   const formData = new FormData();
   formData.set("file", file);

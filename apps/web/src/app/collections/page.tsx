@@ -13,8 +13,6 @@ type Collection = {
 
 type Photo = { id: string; width: number; height: number };
 
-const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8081";
-
 async function getCollections() {
   try {
     const response = await fetch(`${process.env.API_INTERNAL_BASE_URL ?? "http://localhost:8081"}/api/v1/collections`, { next: { revalidate: 60 } });
@@ -61,7 +59,7 @@ export default async function CollectionsPage() {
               {cover ? (
                 <img
                   className="collectionBrowseImage"
-                  src={`${apiBaseUrl}/api/v1/collections/${collection.slug}/photos/${cover.id}/thumbnail`}
+                  src={`/collections/${collection.slug}/photos/${cover.id}/thumbnail`}
                   alt=""
                   width={cover.width}
                   height={cover.height}
