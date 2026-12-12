@@ -23,14 +23,18 @@ cp .env.example .env
 docker compose up --build
 ```
 
+`compose.yaml` publishes only web and admin. The rows marked *dev* are published only with `compose.dev.yaml` (set `COMPOSE_FILE=compose.yaml:compose.dev.yaml` in your local `.env`, never on the server).
+
 | Service | URL |
 |---|---|
 | Public gallery | http://localhost:3002 |
 | Admin portal | http://localhost:3003 |
-| API | http://localhost:8081 |
-| Garage S3 API | http://localhost:9010 |
-| Garage web UI | http://localhost:9011 (log in with `GARAGE_ADMIN_TOKEN`) |
-| PostgreSQL | localhost:5433 |
+| API (*dev*) | http://localhost:8081 |
+| Garage S3 API (*dev*) | http://localhost:9010 |
+| Garage web UI (*dev*) | http://localhost:9011 (log in with `GARAGE_ADMIN_TOKEN`) |
+| PostgreSQL (*dev*) | localhost:5433 |
+
+**Hosting** — production is a home server: pull the repo, `docker compose up -d --build`, and a reverse proxy (Let's Encrypt) points domains at ports 3002 and 3003. All configuration comes from `.env`. Each value is set once and shared by every service that needs it (e.g. `DATABASE_*` configures both Postgres and the API). Wiring that must not vary (`API_INTERNAL_BASE_URL`, `S3_ENDPOINT`, `S3_REGION`) is fixed in `compose.yaml`. The Next apps build with `output: "standalone"` and run `node server.js` as the `node` user, so no npm or dev dependencies ship in the image. Do not use `NEXT_PUBLIC_*` for server-side config: those values are inlined at build time, and Compose only sets env at runtime.
 
 ## Key Concepts
 
@@ -107,4 +111,4 @@ apps/
 - The S3 client sends checksums only when an operation requires one (`S3StorageConfig`). The SDK's default trailing checksums are rejected by Garage with "Invalid payload signature"
 - The Garage image has no shell: run CLI commands as `docker exec photo-gallery-garage /garage <command>`
 - Rate limiters are in-memory and per process: they reset on restart and are not shared across instances
-- The API port is published, so `X-Forwarded-For` can be forged by direct callers; the per-collection PIN cap is the real bound
+- The API port is not published in production, so only web can set `X-Forwarded-For` on API requests. The web app still takes the first `X-Forwarded-For` entry it receives, which a client can set through the reverse proxy; the per-collection PIN cap is the real bound

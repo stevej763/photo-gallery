@@ -28,7 +28,7 @@ export async function AdminWorkspace({
   const [collections, { error }] = await Promise.all([getCollections(), searchParams]);
   const photos = activeTab === "photos" ? await getPhotos() : [];
   const allTags = activeTab === "photos" ? await listAdminTags() : [];
-  const publicSiteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3002";
+  const publicSiteUrl = process.env.PUBLIC_SITE_URL ??"http://localhost:3002";
 
   return (
     <main>
